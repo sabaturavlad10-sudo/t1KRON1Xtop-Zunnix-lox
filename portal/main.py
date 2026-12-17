@@ -251,10 +251,112 @@ class Input(BaseModel):
 
 
 async def roblox(url, data=None):
-    r = await (http.post(url, json=data) if data else http.get(url))
-    if r.is_error:
-        raise HTTPException(502, "Roblox временно недоступен")
-    return r.json()
+    try:
+        r = await (http.post(url, json=data) if data else http.get(url))
+        r.raise_for_status()
+        result = r.json()
+        if not isinstance(result, dict):
+            raise ValueError
+        return result
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(
+            502, "Roblox временно недоступен. Повторите проверку позже."
+        )
+
+
+def code_matches(value, digest):
+    if not isinstance(value, str):
+        return False
+    candidate = value.strip().upper()
+    return bool(re.fullmatch(r"EH-[A-Z0-9]{12}", candidate)) and hmac.compare_digest(
+        hashlib.sha256(candidate.encode()).hexdigest(), digest
+    )
+
+
+def about_matches(profile, digest):
+    for field in ("description", "about", "bio"):
+        value = profile.get(field)
+        if isinstance(value, str) and any(
+            code_matches(token, digest)
+            for token in re.findall(
+                r"(?<![A-Z0-9])EH-[A-Z0-9]{12}(?![A-Z0-9])", value.upper()
+            )
+        ):
+            return True
+    return False
+
+
+async def ownership_proof(challenge):
+    if not isinstance(challenge, dict) or not challenge:
+        raise HTTPException(
+            409, "Код истёк. Получите новый код и обновите название образа."
+        )
+    rid = challenge.get("rid")
+    digest = challenge.get("digest")
+    if (
+        type(rid) is not int
+        or rid <= 0
+        or not isinstance(digest, str)
+        or not re.fullmatch("[0-9a-f]{64}", digest)
+    ):
+        raise HTTPException(409, "Не удалось прочитать заявку. Получите новый код.")
+    user = await roblox(f"https://users.roblox.com/v1/users/{rid}")
+    if (
+        user.get("id") != rid
+        or not isinstance(user.get("name"), str)
+        or not user.get("name")
+    ):
+        raise HTTPException(502, "Roblox не вернул данные профиля. Попробуйте позже.")
+    if user.get("isBanned"):
+        raise HTTPException(403, "Профиль Roblox заблокирован.")
+    if about_matches(user, digest):
+        return user
+    # Open Cloud respects Bio visibility. Never pass the server key to any other host.
+    cloud_key = env.get("ROBLOX_OPEN_CLOUD_KEY")
+    if cloud_key:
+        try:
+            response = await http.get(
+                f"https://apis.roblox.com/cloud/v2/users/{rid}",
+                headers={"x-api-key": cloud_key},
+                timeout=4,
+            )
+            if response.is_success:
+                profile = response.json()
+                if (
+                    isinstance(profile, dict)
+                    and profile.get("path") == f"users/{rid}"
+                    and about_matches(profile, digest)
+                ):
+                    return user
+        except (ValueError, httpx.HTTPError):
+            log.warning("Roblox Cloud profile unavailable")
+    # Only the server chooses the account. Purchased outfits cannot be used.
+    url = f"https://avatar.roblox.com/v2/avatar/users/{rid}/outfits"
+    cursor = ""
+    for _ in range(6):
+        params = {"itemsPerPage": 50, "isEditable": "true"}
+        if cursor:
+            params["paginationToken"] = cursor
+        page = await roblox(str(httpx.URL(url, params=params)))
+        rows = page.get("data")
+        if not isinstance(rows, list):
+            raise HTTPException(
+                502, "Roblox не вернул список образов. Повторите позже."
+            )
+        for row in rows:
+            if (
+                isinstance(row, dict)
+                and row.get("isEditable") is True
+                and code_matches(row.get("name"), digest)
+            ):
+                return user
+        cursor = page.get("paginationToken")
+        if not isinstance(cursor, str) or not cursor:
+            break
+    raise HTTPException(
+        409,
+        "Код пока не найден. Сохраните свой образ с точным названием из приложения и через 30 секунд нажмите «Проверить». Новый код не нужен.",
+    )
 
 
 async def identity(req: Request):
@@ -373,7 +475,7 @@ async def api(op: str, req: Request, body: Input):
     if op in ("challenge", "verify", "report", "withdraw", "start"):
         await limit(
             f"{uid}:{op}",
-            3 if op in ("withdraw", "start") else 5,
+            3 if op in ("withdraw", "start") else (15 if op == "verify" else 5),
             900 if op in ("challenge", "verify") else 600,
         )
     if op == "challenge":
@@ -384,10 +486,17 @@ async def api(op: str, req: Request, body: Input):
                 "https://users.roblox.com/v1/usernames/users",
                 {"usernames": [body.note], "excludeBannedUsers": True},
             )
-        )["data"]
-        if not found:
+        ).get("data")
+        if (
+            not isinstance(found, list)
+            or not found
+            or not isinstance(found[0], dict)
+            or type(found[0].get("id")) is not int
+        ):
             raise HTTPException(404, "Игрок не найден")
-        code = "EH-" + secrets.token_hex(6).upper()
+        code = "EH-" + "".join(
+            secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ") for _ in range(12)
+        )
         await rpc(
             uid,
             op,
@@ -399,15 +508,8 @@ async def api(op: str, req: Request, body: Input):
         return {"code": code}
     if op == "verify":
         c = await rpc(uid, "lookup")
-        if not c:
-            raise HTTPException(409, "Получите новый код")
-        rid = c["rid"]
-        user = await roblox(f"https://users.roblox.com/v1/users/{rid}")
-        if user["id"] != rid or not any(
-            hmac.compare_digest(hashlib.sha256(x.encode()).hexdigest(), c["digest"])
-            for x in re.findall(r"\bEH-[A-F0-9]{12}\b", user["description"])
-        ):
-            raise HTTPException(409, "Код не найден в About")
+        user = await ownership_proof(c)
+        rid = user["id"]
         avatar = None
         try:
             avatar = (

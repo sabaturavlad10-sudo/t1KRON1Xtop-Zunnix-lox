@@ -269,23 +269,61 @@ function App() {
               </>
             ) : d.verify ? (
               <>
+                <p>
+                  Подтвердите аккаунт через название сохранённого образа Roblox.
+                  Код действует 15 минут.
+                </p>
                 {form(
                   "challenge",
-                  "Получить код",
+                  code ? "Заменить код" : "Получить код",
                   input("note", "Roblox Username"),
                 )}
                 {code && (
                   <>
-                    <p>
-                      Вставьте код в About своего профиля Roblox на время
-                      проверки.
-                    </p>
-                    <h2>{code}</h2>
-                    <button disabled={busy} onClick={() => send("verify")}>
-                      Проверить
+                    <small>Название нового образа</small>
+                    <h2 style={{ userSelect: "all" }}>{code}</h2>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(code);
+                          M("Код скопирован");
+                        } catch {
+                          M("Выделите и скопируйте код вручную");
+                        }
+                      }}
+                    >
+                      Скопировать код
                     </button>
                   </>
                 )}
+                <ol>
+                  <li>
+                    Откройте{" "}
+                    <a
+                      href="https://www.roblox.com/my/avatar"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      редактор аватара Roblox ↗
+                    </a>
+                    .
+                  </li>
+                  <li>
+                    В Characters → Creations сохраните текущий образ под именем
+                    из кода. Покупки не нужны.
+                  </li>
+                  <li>
+                    Вернитесь сюда и нажмите «Проверить». После привязки можно
+                    удалить образ.
+                  </li>
+                </ol>
+                <small>
+                  Если уже получили код, используйте его до истечения срока.
+                  Новый код отменяет предыдущий. Одного About может не хватить.
+                </small>
+                <button disabled={busy} onClick={() => send("verify")}>
+                  Проверить
+                </button>
               </>
             ) : (
               <button onClick={() => location.reload()}>Обновить</button>
