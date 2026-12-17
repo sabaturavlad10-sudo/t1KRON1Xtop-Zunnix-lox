@@ -21,6 +21,7 @@ try {
     "002_harden_function_search_paths",
     "003_guard_evidence",
     "004_employee_tools",
+    "005_winter_rp",
   ])
     await sql(fs.readFileSync("../sql/" + name + ".sql", "utf8"));
   await sql("set role anon");
@@ -104,6 +105,86 @@ try {
   assert.equal((await call(3, "state")).me.role, "player");
   assert.equal((await call(1, "state")).chart.length, 8);
   assert.equal((await call(2, "state")).slips[0].salary, 225000);
+  const app = {
+    id: 1,
+    age: 18,
+    contact: "https://t.me/username",
+    experience: "3 years",
+    note: "I like roleplay",
+  };
+  await call(3, "apply", app);
+  await assert.rejects(call(3, "apply", app));
+  await call(1, "access", { target: 2, role: "leader" });
+  assert.equal((await call(2, "state")).pending, null);
+  await assert.rejects(call(2, "decide", { id: 1, decision: "approved" }));
+  await call(1, "decide", { id: 1, decision: "rejected", note: "feedback" });
+  assert.equal((await call(3, "state")).applications[0].reply, "feedback");
+  await call(3, "apply", { ...app, id: 2 });
+  assert.equal((await call(2, "state")).pending[0].age, 18);
+  await call(2, "decide", { id: 3, decision: "approved" });
+  await assert.rejects(call(2, "decide", { id: 3, decision: "approved" }));
+  assert.equal((await call(3, "state")).me.faction, 2);
+  await call(2, "rankup", { target: 3, id: 2 });
+  await call(2, "warn", { target: 3, note: "example" });
+  await assert.rejects(call(2, "ban", { target: 3, note: "test" }));
+  await call(1, "festive", { decision: "approved" });
+  await call(3, "track", { decision: "approved" });
+  assert.equal((await call(0, "tick")).watch.length, 1);
+  const observe = (note) => call(0, "observe", { target: 3, note });
+  await observe("in_game");
+  await observe("other");
+  assert(
+    !((await call(3, "state")).shifts || []).some((x) => x.status === "active"),
+  );
+  await observe("hamburg");
+  await observe("hamburg");
+  let current = (await call(3, "state")).shifts[0];
+  assert(current.automatic && current.festive);
+  assert.equal(current.rate, 225000);
+  await call(1, "festive", { decision: "rejected" });
+  await observe("offline");
+  await sql(
+    "reset role;update eh.shifts set started=now()-interval '150 seconds',absent_since=now()-interval '30 seconds' where status='active';set role service_role",
+  );
+  await observe("offline");
+  current = (await call(3, "state")).shifts[0];
+  assert.equal(current.status, "evidence");
+  assert.equal(Date.parse(current.ended) - Date.parse(current.started), 120000);
+  await call(3, "stop", { id: current.id, proof: "https://example.com/image" });
+  assert.equal((await call(3, "state")).shifts[0].ended, current.ended);
+  await call(2, "check", { id: current.id, decision: "approved" });
+  assert.equal((await call(3, "rank")).mine.seconds, 120);
+  assert.equal((await call(3, "state")).forecast, 7500);
+  const day = (await call(3, "state")).today;
+  await call(3, "vacation", {
+    id: 2,
+    first_day: day,
+    last_day: day,
+    note: "vacation",
+  });
+  await call(2, "decide", { id: 4, decision: "approved" });
+  await assert.rejects(call(3, "start"));
+  await call(1, "ban", { target: 3, note: "test" });
+  await assert.rejects(call(3, "state"));
+  await call(1, "unban", { target: 3 });
+  await sql(
+    "reset role;insert into eh.users(id,nick,roblox,balance) select i,'test'||i,i,5000000 from generate_series(100,111)i;set role service_role",
+  );
+  const ranking = await call(3, "rank");
+  assert.equal(ranking.money.length, 10);
+  assert(ranking.mine.money_rank > 10);
+  await assert.rejects(sql("select * from eh.snapshots"));
+  await sql(
+    "reset role;update eh.reports set ts=now() where uid=2;set role service_role",
+  );
+  await call(2, "claim", { id: 2 });
+  await assert.rejects(call(2, "claim", { id: 2 }));
+  await assert.rejects(call(3, "claim", { id: 1 }));
+  await sql("reset role;select eh.snapshot_daily();select eh.snapshot_daily()");
+  assert.equal(
+    (await d.query("select count(*) n from eh.snapshots")).rows[0].n,
+    1,
+  );
   console.log("PASS");
 } catch (e) {
   console.error(e.message, e.where, e.position, e.internalQuery);

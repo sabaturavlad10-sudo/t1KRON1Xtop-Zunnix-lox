@@ -36,3 +36,48 @@ class Proof(unittest.IsolatedAsyncioTestCase):
             self.assertIn("/10/outfits", api.await_args.args[0])
             api.side_effect = [dict(profile, description="test " + code)]
             self.assertEqual((await ownership_proof(challenge))["id"], 10)
+
+
+class Presence(unittest.TestCase):
+    def test_signals(self):
+        from worker import game_status
+
+        for fields, expected in [
+            ({}, "in_game"),
+            ({"placeId": 7711635737}, "hamburg"),
+            ({"rootPlaceId": 7711635737}, "hamburg"),
+            ({"universeId": 2992873140}, "hamburg"),
+            ({"rootPlaceId": 123}, "other"),
+        ]:
+            self.assertEqual(game_status({"userPresenceType": 2, **fields}), expected)
+        self.assertEqual(game_status({}), "unknown")
+        self.assertEqual(game_status({"userPresenceType": 0}), "offline")
+
+
+class ShiftBot(unittest.IsolatedAsyncioTestCase):
+    async def test_activity_button_and_notice(self):
+        import worker
+
+        with (
+            patch.object(worker, "bot") as messenger,
+            patch.object(worker, "rpc", new_callable=AsyncMock) as rpc,
+        ):
+            messenger.send_message = AsyncMock()
+            rpc.side_effect = [
+                {
+                    "jobs": [
+                        dict(uid=1, id=4, prompt=9, msg="Проверка"),
+                        dict(uid=1, id=5, msg="Заявка одобрена"),
+                    ]
+                },
+                {},
+                {},
+            ]
+            await worker.tick()
+            first, second = messenger.send_message.await_args_list
+            self.assertEqual(
+                first.kwargs["reply_markup"].inline_keyboard[0][0].callback_data,
+                "active:9",
+            )
+            self.assertIsNone(second.kwargs["reply_markup"])
+            self.assertEqual(rpc.await_args.args, (0, "sent", {"id": 5}))

@@ -2,9 +2,10 @@
 
 import asyncio
 import os
+import logging
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Response, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 env = os.environ
@@ -71,7 +72,9 @@ else:
 
 
 @app.head("/health")
-async def head_health():
+async def head_health(request: Request):
+    if "uptimerobot" in request.headers.get("user-agent", "").lower():
+        logging.getLogger("uvicorn.error").info("UptimeRobot health probe")
     return Response(status_code=200)
 
 

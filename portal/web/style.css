@@ -600,3 +600,246 @@ nav button .manage {
     content: "Админ";
   }
 }
+body:not(.plain):before {
+  animation: aurora 14s ease-in-out infinite alternate;
+  background: linear-gradient(
+    120deg,
+    transparent 10%,
+    #36e8ac26 24%,
+    transparent 36%,
+    #54bbf929 43%,
+    transparent 53%
+  );
+  background-size: 140% 100%;
+}
+@keyframes aurora {
+  to {
+    background-position: 100% 0;
+  }
+}
+.lights {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 12px;
+  background:
+    radial-gradient(
+      circle at 8px 3px,
+      #ffe399 2px,
+      #ffc86e44 4px,
+      transparent 9px
+    ),
+    radial-gradient(
+      circle at 40px 3px,
+      #98f3f5 2px,
+      #52f7f64a 4px,
+      transparent 9px
+    );
+  background-size: 64px 10px;
+}
+.plain {
+  background: #071722;
+}
+.plain:before,
+.plain .land {
+  display: none;
+}
+.plain .welcome {
+  padding-top: 28px;
+}
+.plain .hero .user {
+  min-height: 90px;
+}
+.compact {
+  font-size: 13px;
+  padding: 9px 13px;
+  border-radius: 12px;
+}
+.ladder {
+  margin: 12px 0;
+}
+.stack {
+  display: grid;
+  align-content: start;
+  gap: 15px;
+  min-width: 0;
+}
+.award {
+  background: #11293f88;
+  padding: 14px;
+  border: 1px dashed #b1dbff36;
+  border-radius: 15px;
+  color: #acc4d7;
+  min-width: 170px;
+}
+.earned {
+  border: 1px solid #ffdc8755;
+  color: #ffdd97;
+  background: #ecbe4514;
+}
+.sum {
+  animation: credit 0.7s ease-out;
+}
+@keyframes credit {
+  from {
+    transform: translateY(6px);
+    color: var(--ice);
+  }
+}
+.leaders {
+  padding-bottom: 12px;
+}
+.leaders h2 {
+  margin: 0;
+}
+.rankrow {
+  display: grid;
+  grid-template-columns: 52px 44px minmax(0, 1fr) auto 16px;
+  align-items: center;
+  text-align: left;
+  gap: 14px;
+  background: #a5dcff0a;
+  border: 1px solid #c1e9ff1a;
+  color: white;
+  font-size: 15px;
+  padding: 14px 16px;
+  border-radius: 18px;
+}
+.rankrow small {
+  font-weight: 400;
+}
+.rankrow > b {
+  color: var(--ice);
+  font-variant-numeric: tabular-nums;
+}
+.score {
+  margin: 9px 0;
+}
+.place,
+.face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.place {
+  color: #a7c7da;
+}
+.face {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #32617b;
+  color: #e0ffff;
+}
+.place1 {
+  --medal: #ffda8b;
+}
+.place2 {
+  --medal: #d6e7ff;
+}
+.place3 {
+  --medal: #f6b388;
+}
+:is(.place1, .place2, .place3) .place {
+  color: var(--medal);
+}
+:is(.place1, .place2, .place3) {
+  border-color: color-mix(in srgb, var(--medal) 38%, transparent);
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--medal) 14%, transparent),
+    #0f223455
+  );
+}
+.personal {
+  position: sticky;
+  bottom: 15px;
+  border-radius: 18px;
+  background: #144156;
+  box-shadow: 0 5px 25px #04122470;
+  border: 1px solid #6ef7cf75;
+  overflow: auto;
+  max-height: 55vh;
+}
+.personal article {
+  padding: 10px 15px;
+}
+@media (max-width: 740px) {
+  .personal {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  .leaders {
+    padding: 12px;
+  }
+  .rankrow {
+    grid-template-columns: 24px 32px minmax(0, 1fr) auto;
+    gap: 7px;
+    padding: 10px 7px;
+    font-size: 13px;
+  }
+  .rankrow > b {
+    max-width: 84px;
+    text-align: right;
+  }
+  .rankrow > svg {
+    display: none;
+  }
+  .rankrow small {
+    font-size: 11px;
+  }
+  .face {
+    width: 32px;
+    height: 32px;
+  }
+  .place {
+    flex-direction: column;
+    gap: 0;
+  }
+  .place svg {
+    height: 15px;
+  }
+  .hero .user {
+    max-width: 72%;
+  }
+  header {
+    gap: 7px;
+  }
+  header strong {
+    font-size: 14px;
+    letter-spacing: 1px;
+  }
+  header .line {
+    gap: 6px;
+  }
+  header .compact {
+    padding: 8px;
+    font-size: 11px;
+  }
+  .hero .user h1,
+  h1 {
+    font-size: clamp(23px, 6.6vw, 32px);
+  }
+  .award {
+    min-width: 130px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body:before {
+    animation: none !important;
+  }
+}
+@media (max-width: 740px) {
+  nav {
+    margin-bottom: 0;
+  }
+  .personal {
+    bottom: calc(87px + env(safe-area-inset-bottom));
+  }
+  main {
+    padding-bottom: calc(125px + env(safe-area-inset-bottom));
+  }
+}
+.lights {
+  background-repeat: repeat-x;
+}

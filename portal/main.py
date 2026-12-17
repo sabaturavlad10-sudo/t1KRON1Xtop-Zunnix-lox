@@ -1,4 +1,5 @@
 import base64
+from datetime import date
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from io import BytesIO
@@ -21,7 +22,7 @@ import httpx
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Update, WebAppInfo
 from fastapi import FastAPI, HTTPException, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from redis.asyncio import Redis
@@ -107,6 +108,9 @@ async def limit(key, num, ttl):
         raise HTTPException(429, "Слишком много запросов")
 
 
+rank_listeners: set[asyncio.Event] = set()
+
+
 async def rpc(uid, op, p=None):
     res = await http.post(
         env["SUPABASE_URL"].rstrip("/") + "/rest/v1/rpc/eh_api",
@@ -122,6 +126,23 @@ async def rpc(uid, op, p=None):
         raise HTTPException(
             409, "Операция недоступна. Проверьте данные и обновите страницу."
         )
+    if op in {
+        "bonus",
+        "process",
+        "check",
+        "review",
+        "claim",
+        "staff",
+        "dismiss",
+        "decide",
+        "rankup",
+        "ban",
+        "unban",
+        "faction",
+        "tick",
+    }:
+        for event in rank_listeners:
+            event.set()
     return res.json()
 
 
@@ -253,6 +274,15 @@ class Input(BaseModel):
     id: int | None = Field(None, gt=0, lt=2147483647)
     target: int | None = Field(None, gt=0, lt=2**53)
     amount: int | None = Field(None, ge=-(10**12), le=10**12)
+    age: int | None = Field(None, ge=1, le=100)
+    experience: str | None = Field(None, min_length=2, max_length=600)
+    contact: str | None = Field(
+        None,
+        max_length=100,
+        pattern=r"^https://(t[.]me/[A-Za-z0-9_]{5,32}|discord[.]com/users/[0-9]{15,22})$",
+    )
+    first_day: date | None = None
+    last_day: date | None = None
     minutes: int | None = Field(None, gt=0, le=11520)
     note: str | None = Field(None, max_length=5000)
     role: Literal["player", "admin", "accountant", "leader"] | None = None
@@ -443,6 +473,37 @@ async def upload(req: Request):
     return {"proof": "https://evidence.invalid/" + path}
 
 
+@app.post("/live/rank")
+async def rankings(req: Request):
+    uid = await identity(req)
+    first = await rpc(uid, "rank")
+
+    async def stream():
+        event = asyncio.Event()
+        rank_listeners.add(event)
+        try:
+            last = first
+            yield json.dumps(first) + "\n"
+            event.set()
+            until = time.monotonic() + 120
+            while time.monotonic() < until:
+                try:
+                    await asyncio.wait_for(event.wait(), timeout=12)
+                except asyncio.TimeoutError:
+                    pass
+                event.clear()
+                current = await rpc(uid, "rank")
+                yield (json.dumps(current) if current != last else "") + "\n"
+                last = current
+                await asyncio.sleep(0.5)
+        finally:
+            rank_listeners.discard(event)
+
+    return StreamingResponse(
+        stream(), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no"}
+    )
+
+
 @app.post("/api/{op}")
 async def api(op: str, req: Request, body: Input):
     uid = await identity(req)
@@ -474,6 +535,22 @@ async def api(op: str, req: Request, body: Input):
         and not body.proof.startswith(prefix + str(uid) + "/")
     ):
         raise HTTPException(403)
+    if op in (
+        "apply",
+        "vacation",
+        "decide",
+        "festive",
+        "track",
+        "rankup",
+        "warn",
+        "ban",
+        "unban",
+        "claim",
+    ):
+        await limit("personnel:" + str(uid), 20, 60)
+        if op in ("apply", "vacation"):
+            await limit("forms:" + str(uid), 5, 900)
+        return await rpc(uid, op, body.model_dump(mode="json", exclude_none=True))
     if op not in [
         "state",
         "challenge",

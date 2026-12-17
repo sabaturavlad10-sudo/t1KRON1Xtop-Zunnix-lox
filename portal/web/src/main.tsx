@@ -1,3 +1,13 @@
+import {
+  Factions,
+  Forms,
+  Review,
+  Tracking,
+  ShiftList,
+  Ranking,
+  Club,
+  Department,
+} from "./RP";
 import { createElement } from "react";
 import { Snowflake } from "lucide-react";
 import { Brand, Scenery, Crest, navIcons } from "./Winter";
@@ -53,7 +63,8 @@ async function post(op, p: any = {}) {
   return data;
 }
 function App() {
-  const [snowing, Snow] = useState(true),
+  const [winter, W] = useState(localStorage.getItem("theme") !== "plain"),
+    [snowing, Snow] = useState(true),
     [panel, P] = useState("");
   const [d, set] = useState<any>({}),
     [tab, T] = useState(0),
@@ -61,6 +72,10 @@ function App() {
     [busy, B] = useState(false),
     [time, tick] = useState(Date.now()),
     [code, C] = useState("");
+  useEffect(() => {
+    document.body.classList.toggle("plain", !winter);
+    localStorage.setItem("theme", winter ? "winter" : "plain");
+  }, [winter]);
   async function load() {
     let x = await post("state");
     set({ ...x, offset: Date.parse(x.now) - Date.now() });
@@ -72,11 +87,21 @@ function App() {
   }, []);
   useEffect(() => {
     if (!d.me) return;
-    const a = setInterval(() => {
+    const a = setInterval(
+      () => {
+        if (!document.hidden && !busy) load().catch((e) => M(e.message));
+      },
+      tab === 1 || tab === 2 ? 6000 : 30000,
+    );
+    const refresh = () => {
       if (!document.hidden && !busy) load().catch((e) => M(e.message));
-    }, 30000);
-    return () => clearInterval(a);
-  }, [!!d.me, busy]);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(a);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [!!d.me, busy, tab]);
   async function send(op, p: any = {}, form = null) {
     if (busy) return;
     B(true);
@@ -171,7 +196,6 @@ function App() {
     f = d.factions || [],
     sh = d.shifts || [],
     active = sh.find((x) => x.status === "active"),
-    top = d.top || [],
     now = time + d.offset,
     left = Math.max(Date.parse(d.end) - now, 0),
     budget = d.budget,
@@ -179,6 +203,7 @@ function App() {
   const panels = [
     ...(budget ? ["Обзор", "Финансы"] : []),
     ...(me.role !== "accountant" ? ["Проверки"] : []),
+    ...(["owner", "leader"].includes(me.role) ? ["Заявки", "Состав"] : []),
     ...(admin ? ["Сотрудники", "Фракции", "Аудит"] : []),
     ...(me.role === "owner" ? ["Рассылки"] : []),
   ];
@@ -272,18 +297,25 @@ function App() {
     ));
   return (
     <>
-      {snowing && snow}
+      {winter && <div className="lights" aria-hidden="true" />}
+      {winter && snowing && snow}
       <main>
         <header>
           <Brand />
-          <button
-            className="switch soft"
-            aria-label="Снег"
-            aria-pressed={snowing}
-            onClick={() => Snow(!snowing)}
-          >
-            <Snowflake size={20} opacity={snowing ? 1 : 0.4} />
-          </button>
+          <div className="line">
+            <button className="compact soft" onClick={() => W(!winter)}>
+              {winter ? "Зима ❄" : "Обычная"}
+            </button>
+            <button
+              className="switch soft"
+              disabled={!winter}
+              aria-label="Снег"
+              aria-pressed={snowing}
+              onClick={() => Snow(!snowing)}
+            >
+              <Snowflake size={20} opacity={snowing ? 1 : 0.4} />
+            </button>
+          </div>
           {d.me && (
             <small>
               До расчёта · {Math.floor(left / 86400000)} д {clock(left)}
@@ -427,7 +459,9 @@ function App() {
                       </div>
                     </div>
                     <small>Доступно для вывода</small>
-                    <h1>{money(me.available)}</h1>
+                    <h1 className="sum" key={me.available}>
+                      {money(me.available)}
+                    </h1>
                     <progress value={me.available} max={1500000} />
                     <p>
                       {me.available < 1500000
@@ -451,16 +485,18 @@ function App() {
                   <section>
                     <small>Текущий цикл · 8 дней</small>
                     <h1>
-                      {(
-                        (top.find((x) => x.nick === me.nick)?.seconds || 0) /
-                        3600
-                      ).toFixed(2)}{" "}
-                      ч
+                      {((d.ranking?.mine?.seconds || 0) / 3600).toFixed(2)} ч
                     </h1>
                     <p>Подтверждено за период · прогноз {money(d.forecast)}</p>
                     <h2>
                       {active
-                        ? clock(now - Date.parse(active.started))
+                        ? "В смене: " +
+                          clock(
+                            Math.min(
+                              43200000,
+                              now - Date.parse(active.started),
+                            ),
+                          )
                         : "Вне смены"}
                     </h2>
                     <button onClick={() => T(1)}>Перейти к сменам →</button>
@@ -477,17 +513,28 @@ function App() {
                     </button>
                   </section>
                   <Credential d={d} />
+                  <Club {...{ d, send, busy }} />
                 </>
               )}
               {tab === 1 && (
                 <>
                   <section>
                     <small>Лимит смены · 12 часов</small>
+                    {(active ? active.festive : d.festive) && (
+                      <span>❄ Зимний бонус ×1,5</span>
+                    )}
                     <h1>
                       {active
-                        ? clock(now - Date.parse(active.started))
+                        ? "В смене: " +
+                          clock(
+                            Math.min(
+                              43200000,
+                              now - Date.parse(active.started),
+                            ),
+                          )
                         : "Вне смены"}
                     </h1>
+                    <Tracking {...{ d, send, busy }} go={() => T(2)} />
                     {!active && (
                       <button
                         disabled={busy || !me.faction}
@@ -512,65 +559,42 @@ function App() {
                         </article>
                       ))}
                   </section>
-                  <section>
-                    <h2>Смены</h2>
-                    {history(sh)}
-                  </section>
+                  <ShiftList d={d} now={now} />
                 </>
               )}
               {tab === 2 && (
                 <>
-                  <section>
-                    <h2>Фракции</h2>
-                    {f.map((x) => (
-                      <article className="line" key={x.id}>
-                        <Crest id={x.id} />
-                        <b>
-                          {x.name} {me.faction === x.id ? "✓" : ""}
-                        </b>{" "}
-                        · {money(x.rate)}/ч
-                      </article>
-                    ))}
-                  </section>
-                  <section>
-                    <h2>Отчёт своей фракции</h2>
-                    {me.faction
-                      ? form(
-                          "report",
-                          "Отправить",
-                          <>
-                            <textarea
-                              required
-                              minLength={10}
-                              name="note"
-                              placeholder="Что сделано за смену?"
-                            />
-                            {input(
-                              "minutes",
-                              "Продолжительность в минутах",
-                              "number",
-                            )}
-                            {proof}
-                          </>,
-                        )
-                      : "Назначение выполняет администратор"}
-                    {history(d.reports)}
-                  </section>
+                  <Factions {...{ d, send, busy }} />
+                  <div className="stack">
+                    <Forms {...{ d, send, busy }} />
+                    <section>
+                      <h2>Отчёт своей фракции</h2>
+                      {me.faction
+                        ? form(
+                            "report",
+                            "Отправить",
+                            <>
+                              <textarea
+                                required
+                                minLength={10}
+                                name="note"
+                                placeholder="Что сделано за смену?"
+                              />
+                              {input(
+                                "minutes",
+                                "Продолжительность в минутах",
+                                "number",
+                              )}
+                              {proof}
+                            </>,
+                          )
+                        : "Сначала вступите во фракцию"}
+                      {history(d.reports)}
+                    </section>
+                  </div>
                 </>
               )}
-              {tab === 3 && (
-                <section>
-                  <h2>Лидеры цикла</h2>
-                  {top.length
-                    ? top.map((x, i) => (
-                        <article key={i}>
-                          <span>#{i + 1}</span>　{x.nick} ·{" "}
-                          {(x.seconds / 3600).toFixed(2)} ч
-                        </article>
-                      ))
-                    : "Пока нет подтверждённых смен"}
-                </section>
-              )}
+              {tab === 3 && <Ranking d={d} />}
               {tab === 4 && (
                 <>
                   {" "}
@@ -598,6 +622,28 @@ function App() {
                       </button>
                     ))}
                   </div>
+                  {view === "Заявки" && <Review {...{ d, send, busy }} />}
+                  {view === "Состав" && <Department {...{ d, send, busy }} />}
+                  {view === "Финансы" && me.role === "owner" && (
+                    <section className="row full">
+                      <div>
+                        ❄ Зимняя ставка ×1,5 ·{" "}
+                        {d.festive ? "включена" : "выключена"}
+                        <small>Только для новых смен</small>
+                      </div>
+                      <button
+                        disabled={busy}
+                        onClick={() =>
+                          confirm("Изменить ставку для новых смен?") &&
+                          send("festive", {
+                            decision: d.festive ? "rejected" : "approved",
+                          })
+                        }
+                      >
+                        {d.festive ? "Выключить" : "Включить"}
+                      </button>
+                    </section>
+                  )}
                   {view === "Обзор" && d.stats && <Stats d={d} money={money} />}
                   {view === "Сотрудники" && (
                     <Staff d={d} send={send} busy={busy} />

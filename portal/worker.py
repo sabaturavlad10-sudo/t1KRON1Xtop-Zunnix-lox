@@ -10,6 +10,19 @@ from aiogram.types import (
 from main import alert, bot, env, http, rpc
 
 
+def game_status(x):
+    if x.get("userPresenceType") != 2:
+        return {0: "offline", 1: "online", 3: "other"}.get(
+            x.get("userPresenceType"), "unknown"
+        )
+    if (
+        7711635737 in (x.get("rootPlaceId"), x.get("placeId"))
+        or x.get("universeId") == 2992873140
+    ):
+        return "hamburg"
+    return "other" if x.get("rootPlaceId") or x.get("universeId") else "in_game"
+
+
 async def tick():
     data = await rpc(0, "tick")
     for j in data.get("jobs") or []:
@@ -35,22 +48,35 @@ async def tick():
         except Exception:
             await alert("Не удалось доставить уведомление")
     rows = data.get("online") or []
-    if not rows:
-        return
+    watch = data.get("watch") or []
+    ids = list({a["roblox"] for a in rows + watch})
     statuses = {}
-    try:
-        r = await http.post(
-            "https://presence.roblox.com/v1/presence/users",
-            json={"userIds": [a["roblox"] for a in rows]},
-        )
-        statuses = {
-            x["userId"]: {0: "offline", 1: "online", 2: "in_game"}.get(
-                x["userPresenceType"], "unknown"
+    for pos in range(0, len(ids), 50):
+        try:
+            r = await http.post(
+                "https://presence.roblox.com/v1/presence/users",
+                json={"userIds": ids[pos : pos + 50]},
             )
-            for x in r.json()["userPresences"]
-        }
-    except Exception:
-        await alert("Roblox Presence недоступен")
+            r.raise_for_status()
+            statuses.update(
+                {x["userId"]: game_status(x) for x in r.json()["userPresences"]}
+            )
+        except Exception:
+            await alert("Roblox Presence недоступен")
+
+    async def observe(a):
+        await rpc(
+            0,
+            "observe",
+            {"target": a["uid"], "note": statuses.get(a["roblox"], "unknown")},
+        )
+
+    for pos in range(0, len(watch), 5):
+        results = await asyncio.gather(
+            *(observe(a) for a in watch[pos : pos + 5]), return_exceptions=True
+        )
+        if any(isinstance(x, Exception) for x in results):
+            await alert("Ошибка автоматического трекинга")
     for a in rows:
         await rpc(
             0, "presence", {"id": a["id"], "note": statuses.get(a["roblox"], "unknown")}
