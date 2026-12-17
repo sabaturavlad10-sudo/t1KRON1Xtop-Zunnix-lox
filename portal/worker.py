@@ -1,6 +1,12 @@
 import asyncio
 
-from aiogram.types import MenuButtonWebApp, WebAppInfo
+from aiogram.types import (
+    MenuButtonWebApp,
+    WebAppInfo,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    LinkPreviewOptions,
+)
 from main import alert, bot, env, http, rpc
 
 
@@ -8,7 +14,23 @@ async def tick():
     data = await rpc(0, "tick")
     for j in data.get("jobs") or []:
         try:
-            await bot.send_message(j["uid"], j["msg"][:4000])
+            markup = None
+            if j.get("prompt"):
+                markup = InlineKeyboardMarkup(
+                    inline_keyboard=[
+                        [
+                            InlineKeyboardButton(
+                                text="Я на смене", callback_data=f"active:{j['prompt']}"
+                            )
+                        ]
+                    ]
+                )
+            await bot.send_message(
+                j["uid"],
+                j["msg"][:4000],
+                reply_markup=markup,
+                link_preview_options=LinkPreviewOptions(is_disabled=True),
+            )
             await rpc(0, "sent", {"id": j["id"]})
         except Exception:
             await alert("Не удалось доставить уведомление")
@@ -49,7 +71,7 @@ async def configure_bot():
     await bot.set_webhook(
         env["APP_URL"] + "/hook",
         secret_token=env["WEBHOOK_SECRET"],
-        allowed_updates=["message"],
+        allowed_updates=["message", "callback_query"],
     )
 
 

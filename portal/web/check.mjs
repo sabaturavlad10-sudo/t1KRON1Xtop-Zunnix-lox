@@ -16,6 +16,13 @@ try {
     "create schema storage; create table storage.buckets(id text,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);create role anon;create role authenticated;create role service_role;",
   );
   await sql(fs.readFileSync("../sql/001.sql", "utf8"));
+  await sql("create table storage.objects(bucket_id text);");
+  for (const name of [
+    "002_harden_function_search_paths",
+    "003_guard_evidence",
+    "004_employee_tools",
+  ])
+    await sql(fs.readFileSync("../sql/" + name + ".sql", "utf8"));
   await sql("set role anon");
   await assert.rejects(call(1, "state"), /permission/);
   await sql(
@@ -65,9 +72,38 @@ try {
   await call(3, "state");
   await call(3, "challenge", { target: 33, note: "hash" });
   await call(3, "verify", { target: 33, note: "hash", name: "tester" });
-  await call(1, "assign", { target: 3, id: 1 });
+  await call(1, "staff", { target: 3, id: 1, note: "Officer" });
   assert.equal((await call(3, "state")).me.faction, 1);
   await call(1, "faction", { note: "TEST", amount: 12345 });
+  const card = (await call(3, "state")).credential.token;
+  assert.equal((await call(0, "card", { token: card })).nick, "tester");
+  await assert.rejects(call(3, "access", { target: 3, role: "admin" }));
+  await assert.rejects(call(1, "access", { target: 3, role: "owner" }));
+  await call(1, "access", { target: 3, role: "admin" });
+  await assert.rejects(call(3, "staff", { target: 1, id: 2, note: "no" }));
+  await assert.rejects(call(3, "broadcast", { note: "no" }));
+  const message = { note: "test", id: 1, key: crypto.randomUUID() };
+  assert.equal((await call(1, "broadcast", message)).recipients, 2);
+  await call(1, "broadcast", message);
+  assert.equal((await call(1, "state")).mailings.length, 1);
+  await call(3, "start");
+  await sql(
+    "reset role;update eh.activity set due=now()-interval '1 minute';set role service_role",
+  );
+  let job = (await call(0, "tick")).jobs.find((x) => x.prompt);
+  await call(0, "sent", { id: job.id });
+  assert.equal((await call(3, "state")).prompt.id, job.prompt);
+  await assert.rejects(call(2, "confirm_activity", { id: job.prompt }));
+  await call(3, "confirm_activity", { id: job.prompt });
+  await assert.rejects(call(3, "confirm_activity", { id: job.prompt }));
+  await assert.rejects(call(1, "dismiss", { target: 3 }));
+  await call(3, "stop", { id: 2, proof: "https://example.com/test" });
+  assert.equal((await call(1, "state")).work[0].missed, 0);
+  await call(1, "dismiss", { target: 3 });
+  assert.equal(await call(0, "card", { token: card }), null);
+  assert.equal((await call(3, "state")).me.role, "player");
+  assert.equal((await call(1, "state")).chart.length, 8);
+  assert.equal((await call(2, "state")).slips[0].salary, 225000);
   console.log("PASS");
 } catch (e) {
   console.error(e.message, e.where, e.position, e.internalQuery);

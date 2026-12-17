@@ -162,6 +162,17 @@ async def hook(req: Request):
     ):
         raise HTTPException(403)
     upd = Update.model_validate(await req.json())
+    cb = upd.callback_query
+    if cb and re.fullmatch(r"active:[0-9]{1,10}", cb.data or ""):
+        try:
+            await rpc(
+                cb.from_user.id, "confirm_activity", {"id": int(cb.data.split(":")[1])}
+            )
+            text = "Активность подтверждена"
+        except HTTPException as error:
+            text = str(error.detail)[:180]
+        await bot.answer_callback_query(cb.id, text=text)
+        return True
     m = upd.message
     if m and m.chat.type == "private" and m.text and m.text.startswith("/start"):
         await limit("bot:" + str(m.chat.id), 10, 60)
@@ -244,6 +255,7 @@ class Input(BaseModel):
     amount: int | None = Field(None, ge=-(10**12), le=10**12)
     minutes: int | None = Field(None, gt=0, le=11520)
     note: str | None = Field(None, max_length=5000)
+    role: Literal["player", "admin", "accountant", "leader"] | None = None
     decision: Literal["approved", "rejected", "paid", "archive"] | None = None
     proof: str | None = Field(
         None, max_length=1500, pattern=r"^https://[a-zA-Z0-9.-]+/[^\s]+$"
@@ -401,6 +413,15 @@ def supabase_headers():
     return {"apikey": k, "Authorization": "Bearer " + k}
 
 
+@app.get("/credential/{token}")
+async def credential(token: UUID, req: Request):
+    await limit("card:" + req.client.host, 60, 60)
+    data = await rpc(0, "card", {"token": str(token)})
+    if not data:
+        raise HTTPException(404, "Удостоверение недействительно")
+    return data
+
+
 @app.post("/upload")
 async def upload(req: Request):
     uid = await identity(req)
@@ -464,7 +485,11 @@ async def api(op: str, req: Request, body: Input):
         "process",
         "review",
         "check",
-        "assign",
+        "staff",
+        "access",
+        "dismiss",
+        "broadcast",
+        "confirm_activity",
         "faction",
         "bonus",
         "cash",
@@ -472,6 +497,12 @@ async def api(op: str, req: Request, body: Input):
         raise HTTPException(404)
     if op in ("cash", "bonus", "process", "review", "check", "assign", "faction"):
         await limit("admin:" + str(uid), 20, 60)
+    if op in ("staff", "access", "dismiss", "broadcast"):
+        await limit("admin:" + str(uid), 20, 60)
+        if op in ("staff", "broadcast") and not 1 <= len(body.note or "") <= (
+            80 if op == "staff" else 3000
+        ):
+            raise HTTPException(400, "Проверьте длину текста")
     if op in ("challenge", "verify", "report", "withdraw", "start"):
         await limit(
             f"{uid}:{op}",

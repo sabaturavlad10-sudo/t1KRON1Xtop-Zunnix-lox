@@ -1,3 +1,7 @@
+import { createElement } from "react";
+import { Snowflake } from "lucide-react";
+import { Brand, Scenery, Crest, navIcons } from "./Winter";
+import { Staff, Mailing, Credential, CardCheck, Slips, Stats } from "./Tools";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect } from "react";
 const tg = (window as any).Telegram?.WebApp;
@@ -49,6 +53,8 @@ async function post(op, p: any = {}) {
   return data;
 }
 function App() {
+  const [snowing, Snow] = useState(true),
+    [panel, P] = useState("");
   const [d, set] = useState<any>({}),
     [tab, T] = useState(0),
     [msg, M] = useState(""),
@@ -95,7 +101,12 @@ function App() {
       else {
         await load();
         form?.reset();
-        M("Готово");
+        M(
+          op === "broadcast"
+            ? "Поставлено в очередь · " + x.recipients
+            : "Готово",
+        );
+        return true;
       }
     } catch (e) {
       M(e.message);
@@ -110,6 +121,18 @@ function App() {
         const p: any = Object.fromEntries(new FormData(e.currentTarget));
         if (p.amount) p.amount = Math.round(Number(p.amount) * 100);
         else delete p.amount;
+        if (
+          ["cash", "bonus"].includes(op) &&
+          !confirm(
+            (p.target ? "ID " + p.target : "Казна") +
+              " · " +
+              money(p.amount) +
+              " · " +
+              p.note +
+              "?",
+          )
+        )
+          return;
         send(op, { ...extra, ...p }, e.currentTarget);
       }}
     >
@@ -153,6 +176,13 @@ function App() {
     left = Math.max(Date.parse(d.end) - now, 0),
     budget = d.budget,
     admin = ["admin", "owner"].includes(me.role);
+  const panels = [
+    ...(budget ? ["Обзор", "Финансы"] : []),
+    ...(me.role !== "accountant" ? ["Проверки"] : []),
+    ...(admin ? ["Сотрудники", "Фракции", "Аудит"] : []),
+    ...(me.role === "owner" ? ["Рассылки"] : []),
+  ];
+  const view = panels.includes(panel) ? panel : panels[0];
   const queue = (name, rows = [], op) => (
     <section>
       <h2>
@@ -168,7 +198,13 @@ function App() {
             {x.description || ""} {x.minutes && x.minutes + " мин"}{" "}
             {x.amount && money(x.amount)}{" "}
             {x.started &&
-              dt(x.started) + " — " + dt(x.ended) + " · офлайн " + x.offline}
+              dt(x.started) +
+                " — " +
+                dt(x.ended) +
+                " · офлайн " +
+                x.offline +
+                " · Пропуски проверки: " +
+                (x.missed || 0)}
           </p>
           {x.proof?.startsWith("https://evidence.invalid/") ? (
             <button
@@ -236,21 +272,39 @@ function App() {
     ));
   return (
     <>
-      {snow}
+      {snowing && snow}
       <main>
         <header>
-          <strong>
-            ❄　CHERNIHIV<span> RP</span>
-          </strong>
+          <Brand />
+          <button
+            className="switch soft"
+            aria-label="Снег"
+            aria-pressed={snowing}
+            onClick={() => Snow(!snowing)}
+          >
+            <Snowflake size={20} opacity={snowing ? 1 : 0.4} />
+          </button>
           {d.me && (
             <small>
               До расчёта · {Math.floor(left / 86400000)} д {clock(left)}
             </small>
           )}
         </header>
+        {d.prompt && Date.parse(d.prompt.until) > now && (
+          <section className="row">
+            Проверка активности · {clock(Date.parse(d.prompt.until) - now)}
+            <button
+              disabled={busy}
+              onClick={() => send("confirm_activity", { id: d.prompt.id })}
+            >
+              Я на смене
+            </button>
+          </section>
+        )}
         {msg && <aside onClick={() => M("")}>{msg}　×</aside>}
         {!d.me ? (
           <section className="welcome">
+            <Scenery />
             <small>EMERGENCY HAMBURG　/　КАДРЫ</small>
             <h1>Кабинет сотрудника</h1>
             {d.bot ? (
@@ -345,10 +399,12 @@ function App() {
                   className={tab === i ? "on" : ""}
                   onClick={() => {
                     T(i);
+                    window.scrollTo(0, 0);
                     M("");
                   }}
                 >
-                  {x}
+                  {createElement(navIcons[i], { size: 18 })}
+                  {i === 5 ? <span className="manage">Управление</span> : x}
                 </button>
               ))}
             </nav>
@@ -356,6 +412,7 @@ function App() {
               {tab === 0 && (
                 <>
                   <section className="hero">
+                    <Scenery />
                     <div className="user">
                       {me.avatar && <img src={me.avatar} />}
                       <div>
@@ -410,8 +467,16 @@ function App() {
                   </section>
                   <section>
                     <h2>Последние операции</h2>
-                    {history(d.history?.slice(0, 4)) || "Операций пока нет"}
+                    {d.history?.length ? (
+                      history(d.history.slice(0, 4))
+                    ) : (
+                      <p>Операций пока нет</p>
+                    )}
+                    <button className="soft" onClick={() => T(4)}>
+                      Расчётные листы →
+                    </button>
                   </section>
+                  <Credential d={d} />
                 </>
               )}
               {tab === 1 && (
@@ -458,7 +523,8 @@ function App() {
                   <section>
                     <h2>Фракции</h2>
                     {f.map((x) => (
-                      <article key={x.id}>
+                      <article className="line" key={x.id}>
+                        <Crest id={x.id} />
                         <b>
                           {x.name} {me.faction === x.id ? "✓" : ""}
                         </b>{" "}
@@ -507,6 +573,8 @@ function App() {
               )}
               {tab === 4 && (
                 <>
+                  {" "}
+                  <Slips d={d} money={money} />
                   <section>
                     <h2>Операции</h2>
                     {history(d.history)}
@@ -519,7 +587,25 @@ function App() {
               )}
               {tab === 5 && (
                 <>
-                  {budget && (
+                  <div className="tabs">
+                    {panels.map((n) => (
+                      <button
+                        key={n}
+                        className={view === n ? "on" : ""}
+                        onClick={() => P(n)}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  {view === "Обзор" && d.stats && <Stats d={d} money={money} />}
+                  {view === "Сотрудники" && (
+                    <Staff d={d} send={send} busy={busy} />
+                  )}
+                  {view === "Рассылки" && (
+                    <Mailing d={d} send={send} busy={busy} />
+                  )}
+                  {view === "Финансы" && budget && (
                     <>
                       <section>
                         <small>Казна · свободно {money(budget.free)}</small>
@@ -551,7 +637,7 @@ function App() {
                       {queue("Выводы", d.queue, "process")}
                     </>
                   )}
-                  {me.role !== "accountant" && (
+                  {view === "Проверки" && (
                     <>
                       {queue("Смены", d.work, "check")}
                       {queue("Отчёты", d.inbox, "review")}
@@ -559,74 +645,74 @@ function App() {
                   )}
                   {admin && (
                     <>
-                      <section>
-                        <h2>Назначить сотрудника</h2>
-                        {form(
-                          "assign",
-                          "Назначить",
-                          <>
-                            {target}
-                            <select name="id">
-                              {f.map((x) => (
-                                <option key={x.id} value={x.id}>
-                                  {x.name}
-                                </option>
-                              ))}
-                            </select>
-                          </>,
-                        )}
-                        <h2>Новая фракция</h2>
-                        {form(
-                          "faction",
-                          "Создать",
-                          <>
-                            {input("note", "Название")}
-                            {amount}
-                          </>,
-                        )}
-                        {f.map((x) => (
-                          <article key={x.id}>
-                            {form(
-                              "faction",
-                              "Сохранить",
-                              <>
-                                {input("note", "Название", "text", x.name)}
-                                {input(
-                                  "amount",
-                                  "Ставка",
-                                  "number",
-                                  x.rate / 100,
-                                )}
-                              </>,
-                              { id: x.id },
-                            )}
-                            <button
-                              onClick={() =>
-                                confirm("В архив?") &&
-                                send("faction", {
-                                  id: x.id,
-                                  note: x.name,
-                                  amount: x.rate,
-                                  decision: "archive",
-                                })
-                              }
-                            >
-                              В архив
-                            </button>
-                          </article>
-                        ))}
-                      </section>
-                      <section>
-                        <h2>Журнал действий</h2>
-                        {d.audit?.map((x) => (
-                          <article key={x.id}>
-                            <small>
-                              {dt(x.ts)} · {x.actor}
-                            </small>
-                            {x.action} {JSON.stringify(x.data)}
-                          </article>
-                        ))}
-                      </section>
+                      {view === "Фракции" && (
+                        <section className="full">
+                          <h2>Новая фракция</h2>
+                          {form(
+                            "faction",
+                            "Создать",
+                            <>
+                              {input("note", "Название")}
+                              {amount}
+                            </>,
+                          )}
+                          {f.map((x) => (
+                            <article key={x.id}>
+                              {form(
+                                "faction",
+                                "Сохранить",
+                                <>
+                                  {input("note", "Название", "text", x.name)}
+                                  {input(
+                                    "amount",
+                                    "Ставка",
+                                    "number",
+                                    x.rate / 100,
+                                  )}
+                                </>,
+                                { id: x.id },
+                              )}
+                              <button
+                                onClick={() =>
+                                  confirm("В архив?") &&
+                                  send("faction", {
+                                    id: x.id,
+                                    note: x.name,
+                                    amount: x.rate,
+                                    decision: "archive",
+                                  })
+                                }
+                              >
+                                В архив
+                              </button>
+                            </article>
+                          ))}
+                        </section>
+                      )}
+                      {view === "Аудит" && (
+                        <section className="full">
+                          <h2>Журнал действий</h2>
+                          {d.audit?.map((x) => (
+                            <article key={x.id}>
+                              <small>
+                                {dt(x.ts)} · {x.actor}
+                              </small>
+                              <b>{x.action}</b>{" "}
+                              {Object.entries(x.data || {})
+                                .filter(([k]) => k !== "key")
+                                .map(
+                                  ([k, v]) =>
+                                    k +
+                                    " · " +
+                                    (k === "amount"
+                                      ? money(Number(v))
+                                      : String(v)),
+                                )
+                                .join(" / ")}
+                            </article>
+                          ))}
+                        </section>
+                      )}
                     </>
                   )}
                 </>
@@ -638,4 +724,7 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+const token = new URLSearchParams(location.search).get("card");
+createRoot(document.getElementById("root")!).render(
+  token ? <CardCheck token={token} /> : <App />,
+);
