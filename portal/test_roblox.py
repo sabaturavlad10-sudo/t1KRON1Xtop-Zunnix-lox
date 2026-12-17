@@ -81,3 +81,30 @@ class ShiftBot(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIsNone(second.kwargs["reply_markup"])
             self.assertEqual(rpc.await_args.args, (0, "sent", {"id": 5}))
+
+    async def test_unavailable_presence(self):
+        import worker
+
+        with (
+            patch.object(worker, "presence_health", {"state": "unknown", "retry": 0}),
+            patch.object(worker, "http") as client,
+            patch.object(worker, "rpc", new_callable=AsyncMock) as rpc,
+        ):
+            import httpx
+
+            client.post = AsyncMock(
+                return_value=httpx.Response(
+                    401,
+                    request=httpx.Request(
+                        "POST", "https://presence.roblox.com/v1/presence/users"
+                    ),
+                )
+            )
+            rpc.return_value = {"watch": [{"uid": 1, "roblox": 22}]}
+            await worker.tick()
+            await worker.tick()
+            self.assertEqual(worker.presence_health["state"], "auth")
+            self.assertEqual(client.post.await_count, 1)
+            self.assertEqual(
+                rpc.await_args.args, (0, "observe", {"target": 1, "note": "unknown"})
+            )

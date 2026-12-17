@@ -108,6 +108,7 @@ async def limit(key, num, ttl):
         raise HTTPException(429, "Слишком много запросов")
 
 
+presence_health = {"state": "unknown", "retry": 0}
 rank_listeners: set[asyncio.Event] = set()
 
 
@@ -143,7 +144,10 @@ async def rpc(uid, op, p=None):
     }:
         for event in rank_listeners:
             event.set()
-    return res.json()
+    result = res.json()
+    if op == "state" and result.get("me"):
+        result["presence_health"] = presence_health["state"]
+    return result
 
 
 @app.middleware("http")

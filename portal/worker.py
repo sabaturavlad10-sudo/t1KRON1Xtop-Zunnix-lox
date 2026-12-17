@@ -1,4 +1,6 @@
 import asyncio
+import time
+import logging
 
 from aiogram.types import (
     MenuButtonWebApp,
@@ -7,7 +9,7 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     LinkPreviewOptions,
 )
-from main import alert, bot, env, http, rpc
+from main import alert, bot, env, http, rpc, presence_health
 
 
 def game_status(x):
@@ -52,6 +54,9 @@ async def tick():
     ids = list({a["roblox"] for a in rows + watch})
     statuses = {}
     for pos in range(0, len(ids), 50):
+        if time.monotonic() < presence_health["retry"]:
+            break
+        r = None
         try:
             r = await http.post(
                 "https://presence.roblox.com/v1/presence/users",
@@ -61,8 +66,20 @@ async def tick():
             statuses.update(
                 {x["userId"]: game_status(x) for x in r.json()["userPresences"]}
             )
+            presence_health.update(state="available", retry=0)
         except Exception:
-            await alert("Roblox Presence недоступен")
+            status = r.status_code if r is not None else 0
+            auth = status in (401, 403)
+            delay = 3600 if auth else 60
+            if status == 429 and r.headers.get("retry-after", "").isdigit():
+                delay = max(delay, int(r.headers["retry-after"]))
+            presence_health.update(
+                state="auth" if auth else "unavailable", retry=time.monotonic() + delay
+            )
+            logging.getLogger("uvicorn.error").warning(
+                "Roblox Presence HTTP %d. Manual shifts remain active", status
+            )
+            break
 
     async def observe(a):
         await rpc(

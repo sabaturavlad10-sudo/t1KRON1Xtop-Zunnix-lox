@@ -5,7 +5,6 @@ import {
   UsersRound,
   ChevronRight,
   Gift,
-  Check,
   Medal,
 } from "lucide-react";
 import { Crest } from "./Winter";
@@ -326,6 +325,14 @@ export function ShiftList({ d, now }) {
 }
 export function Tracking({ d, send, busy, go }) {
   const enabled = d.tracking?.enabled;
+  const active = d.shifts?.some((x) => x.status === "active");
+  const unavailable = ["auth", "unavailable"].includes(d.presence_health);
+  const launch = () => {
+    const url = "https://www.roblox.com/games/7711635737/Emergency-Hamburg";
+    const tg = (window as any).Telegram?.WebApp;
+    if (tg?.initData) tg.openLink(url);
+    else window.open(url, "_blank", "noopener,noreferrer");
+  };
   return !d.me.faction ? (
     <>
       <p>Для смены нужно назначение во фракцию.</p>
@@ -334,10 +341,32 @@ export function Tracking({ d, send, busy, go }) {
   ) : (
     <article>
       <div className="row">
-        <b>Автостарт · Emergency Hamburg</b>
+        <b>Emergency Hamburg</b>
         <button
           className="soft compact"
           disabled={busy}
+          onClick={async () => {
+            if (active || (await send("start"))) launch();
+          }}
+        >
+          {active ? "Открыть игру ↗" : "Начать смену и открыть игру ↗"}
+        </button>
+      </div>
+      {unavailable && (
+        <p>
+          {d.presence_health === "auth"
+            ? "Roblox требует авторизацию для проверки статуса."
+            : "Roblox временно не отвечает."}{" "}
+          {active
+            ? "Таймер идёт. Завершите смену вручную."
+            : "Запустите смену кнопкой выше."}
+        </p>
+      )}
+      <div className="row">
+        <small>Автостарт при доступном статусе</small>
+        <button
+          className="soft compact"
+          disabled={busy || (!enabled && unavailable)}
           onClick={() =>
             send("track", { decision: enabled ? "rejected" : "approved" })
           }
@@ -346,14 +375,16 @@ export function Tracking({ d, send, busy, go }) {
         </button>
       </div>
       <p>
-        {enabled
-          ? signal[d.tracking.signal] || "Ожидаем статус Roblox"
-          : "Автостарт выключен"}
+        {unavailable
+          ? "Автостарт недоступен"
+          : enabled
+            ? signal[d.tracking.signal] || "Ожидаем статус Roblox"
+            : "Автостарт выключен"}
       </p>
       <small>
-        Проверяем публичный статус Roblox. Если игра скрыта, начните вручную.
-        После выхода из игры приложите доказательство участия на нашем сервере.
-        Отключение автостарта не завершает смену.
+        Если игра скрыта, начните вручную. При входе выберите сервер
+        ChernihivRP. После выхода из игры приложите доказательство участия на
+        нашем сервере. Отключение автостарта не завершает смену.
       </small>
     </article>
   );
