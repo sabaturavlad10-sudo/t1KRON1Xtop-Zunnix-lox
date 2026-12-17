@@ -1,6 +1,4 @@
 import {
-  Factions,
-  Forms,
   Review,
   Tracking,
   SessionSummary,
@@ -10,6 +8,7 @@ import {
   Club,
   Department,
 } from "./RP";
+import { Factions, Appoint } from "./Directory";
 import { createElement } from "react";
 import { Snowflake } from "lucide-react";
 import { Brand, Scenery, Crest, navIcons } from "./Winter";
@@ -93,7 +92,9 @@ function App() {
       () => {
         if (!document.hidden && !busy) load().catch((e) => M(e.message));
       },
-      [0, 1, 2, 3].includes(tab) || panel === "Автоучёт" ? 6000 : 30000,
+      [0, 1, 2, 3].includes(tab) || ["Автоучёт", "Заявки"].includes(panel)
+        ? 6000
+        : 30000,
     );
     const refresh = () => {
       if (!document.hidden && !busy) load().catch((e) => M(e.message));
@@ -508,9 +509,23 @@ function App() {
               )}
               {tab === 2 && (
                 <>
-                  <Factions {...{ d, send, busy }} />
-                  <div className="stack">
-                    <Forms {...{ d, send, busy }} />
+                  <Factions
+                    {...{ d, send, busy }}
+                    manage={(id) => {
+                      T(5);
+                      if (!id) {
+                        P("Заявки");
+                        window.scrollTo(0, 0);
+                        return;
+                      }
+                      P("Фракции");
+                      requestAnimationFrame(() =>
+                        document
+                          .getElementById("edit-" + id)
+                          ?.scrollIntoView({ block: "start" }),
+                      );
+                    }}
+                  >
                     <section>
                       <h2>Отчёт своей фракции</h2>
                       {me.faction
@@ -535,7 +550,7 @@ function App() {
                         : "Сначала вступите во фракцию"}
                       {history(d.reports)}
                     </section>
-                  </div>
+                  </Factions>
                 </>
               )}
               {tab === 3 && <Ranking d={d} />}
@@ -563,6 +578,9 @@ function App() {
                         onClick={() => P(n)}
                       >
                         {n}
+                        {n === "Заявки" && d.pending?.length
+                          ? " · " + d.pending.length
+                          : ""}
                       </button>
                     ))}
                   </div>
@@ -651,7 +669,11 @@ function App() {
                             </>,
                           )}
                           {f.map((x) => (
-                            <article key={x.id}>
+                            <article id={"edit-" + x.id} key={x.id}>
+                              <h2>
+                                {x.name} · {x.total} чел.
+                              </h2>
+                              <Appoint {...{ d, send, busy, f: x }} />
                               {form(
                                 "faction",
                                 "Сохранить",

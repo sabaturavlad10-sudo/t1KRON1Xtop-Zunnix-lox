@@ -296,6 +296,39 @@ try {
   await call(0, "cloud_status", { health: "auth" });
   assert.equal((await call(1, "state")).monitor.status, "auth");
   assert.equal((await call(1, "state")).shifts[0].status, "approved");
+  await sql("reset role");
+  for (const migration of ["008_observer_singleton", "009_faction_directory"])
+    await sql(fs.readFileSync("../sql/" + migration + ".sql", "utf8"));
+  await sql(
+    "insert into eh.users(id,roblox,nick) values (41,4141,'Patrol'),(42,4242,'Scout');set role service_role",
+  );
+  await call(1, "staff", { target: 41, id: 4, note: "Начальник" });
+  await call(1, "access", { target: 41, role: "leader" });
+  const directory = (await call(42, "state")).factions;
+  assert.deepEqual(directory.find((x) => x.id === 4).leaders, [
+    { nick: "Patrol", roblox: 4141 },
+  ]);
+  await call(42, "apply", { ...app, id: 4 });
+  const pendingId = async () =>
+    (await call(42, "state")).applications.find((x) => x.status === "pending")
+      .id;
+  let form = await pendingId();
+  await assert.rejects(call(41, "cancel_form", { id: form }));
+  await call(42, "cancel_form", { id: form });
+  await assert.rejects(call(41, "decide", { id: form, decision: "approved" }));
+  await call(42, "apply", { ...app, id: 4 });
+  await call(41, "decide", { id: await pendingId(), decision: "approved" });
+  assert.equal((await call(42, "state")).me.faction, 4);
+  await assert.rejects(call(41, "apply", app));
+  await call(42, "apply", app);
+  form = await pendingId();
+  assert.equal((await call(42, "state")).me.faction, 4);
+  await assert.rejects(call(41, "decide", { id: form, decision: "approved" }));
+  await call(1, "decide", { id: form, decision: "approved" });
+  assert.equal((await call(42, "state")).me.faction, 1);
+  assert.equal((await call(42, "state")).credential.position, "Курсант");
+  await call(1, "festive", { decision: "approved" });
+  await call(1, "cash", { amount: 100, note: "test" });
   console.log("PASS");
 } catch (e) {
   console.error(e.stack, e.where, e.position, e.internalQuery);

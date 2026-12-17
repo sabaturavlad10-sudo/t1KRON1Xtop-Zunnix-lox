@@ -528,6 +528,7 @@ async def api(op: str, req: Request, body: Input):
         raise HTTPException(403)
     if op in (
         "apply",
+        "cancel_form",
         "vacation",
         "decide",
         "festive",

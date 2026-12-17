@@ -15,6 +15,9 @@ with TemporaryDirectory() as folder:
             "create role anon;create role authenticated;create role service_role;create schema storage;create table storage.buckets(id text,name text,public boolean,file_size_limit bigint,allowed_mime_types text[])"
         )
         db.execute(Path("sql/001.sql").read_text())
+        db.execute("create table storage.objects(bucket_id text)")
+        for migration in sorted(Path("sql").glob("*.sql"))[1:]:
+            db.execute(migration.read_text())
         db.execute("insert into eh.users(id,roblox,balance) values(1,1,50000000)")
         gate = Barrier(16)
 

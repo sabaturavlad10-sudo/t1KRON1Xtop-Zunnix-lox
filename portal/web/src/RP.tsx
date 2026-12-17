@@ -1,13 +1,6 @@
 import { useEffect, useState } from "react";
-import {
-  Crown,
-  Copy,
-  UsersRound,
-  ChevronRight,
-  Gift,
-  Medal,
-} from "lucide-react";
-import { Crest } from "./Winter";
+import { Crown, Copy, ChevronRight, Gift, Medal } from "lucide-react";
+
 const money = (n) =>
   (n / 100).toLocaleString("ru-RU", {
     style: "currency",
@@ -24,6 +17,7 @@ const duration = (s) =>
     .filter(Boolean)
     .join(" ");
 const status = {
+  cancelled: "Отозвана",
   pending: "На проверке",
   approved: "Одобрено",
   rejected: "Отклонено",
@@ -38,101 +32,8 @@ const stamp = (s) =>
     minute: "2-digit",
   });
 const faction = (d, id) => d.factions.find((f) => f.id === id);
-export function Factions({ d, send, busy }) {
-  const [open, O] = useState(0);
-  const applied = d.applications?.find(
-    (a) => a.kind === "join" && a.status === "pending",
-  );
-  return (
-    <section>
-      <h2>Фракции</h2>
-      <small>На смене / всего сотрудников</small>
-      {d.factions.map((f) => (
-        <article key={f.id}>
-          <div className="row">
-            <div className="line">
-              <Crest id={f.id} />
-              <div>
-                <b>{f.name}</b>
-                <small>
-                  {money(f.rate)}/ч {d.festive && " · ×1,5"}
-                </small>
-              </div>
-            </div>
-            <span className="line">
-              <UsersRound size={15} />
-              {f.online || 0} / {f.total || 0}
-            </span>
-          </div>
-          <small className="ladder">{f.ranks?.join("  ·  ")}</small>
-          {d.me.faction === f.id ? (
-            <span>✓ Ваша фракция</span>
-          ) : (
-            <button
-              className="soft compact"
-              disabled={!!applied || !!d.me.faction}
-              onClick={() => O(open === f.id ? 0 : f.id)}
-            >
-              {applied?.faction === f.id
-                ? "На проверке"
-                : d.me.faction
-                  ? "Перевод через администрацию"
-                  : open === f.id
-                    ? "Свернуть"
-                    : "Подать заявку"}
-            </button>
-          )}
-          {open === f.id && !d.me.faction && !applied && (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (await send("apply", { ...fieldData(e), id: f.id })) O(0);
-              }}
-            >
-              <label>
-                Подтверждённый ник Roblox
-                <input readOnly value={d.me.nick} />
-              </label>
-              <label>
-                Возраст в годах
-                <input name="age" type="number" min={1} max={100} required />
-              </label>
-              <textarea
-                name="experience"
-                required
-                minLength={2}
-                maxLength={600}
-                placeholder="Опыт в RP"
-              />
-              <textarea
-                name="note"
-                required
-                minLength={5}
-                maxLength={800}
-                placeholder="Почему выбрали эту фракцию?"
-              />
-              <label>
-                Ссылка на профиль Telegram или Discord
-                <input
-                  type="url"
-                  required
-                  name="contact"
-                  pattern="https://(t[.]me/[A-Za-z0-9_]{5,32}|discord[.]com/users/[0-9]{15,22})"
-                  placeholder="https://t.me/username"
-                />
-              </label>
-              <small>
-                Подойдёт и https://discord.com/users/ID. Анкету увидят владелец
-                и лидер фракции. Не указывайте настоящее имя или адрес.
-              </small>
-              <button disabled={busy}>Отправить анкету</button>
-            </form>
-          )}
-        </article>
-      ))}
-    </section>
-  );
-}
+const kind = (a) =>
+  a.origin ? "Перевод" : a.kind === "join" ? "Вступление" : "Отпуск";
 export function Forms({ d, send, busy }) {
   return (
     <section>
@@ -143,14 +44,26 @@ export function Forms({ d, send, busy }) {
       {d.applications?.map((a) => (
         <article key={a.id}>
           <b>
-            {faction(d, a.faction)?.name} ·{" "}
-            {a.kind === "join" ? "Вступление" : "Отпуск"}
+            {faction(d, a.faction)?.name} · {kind(a)}
           </b>
           <small>
-            {a.first_day && a.first_day + " — " + a.last_day} ·{" "}
-            {status[a.status]}
+            {a.first_day
+              ? a.first_day + " — " + a.last_day
+              : a.created && stamp(a.created)}{" "}
+            · {status[a.status]}
           </small>
           {a.reply}
+          {a.status === "pending" && (
+            <button
+              disabled={busy}
+              className="soft"
+              onClick={() =>
+                confirm("Отозвать заявку?") && send("cancel_form", { id: a.id })
+              }
+            >
+              Отозвать заявку
+            </button>
+          )}
         </article>
       ))}
       {d.me.faction &&
@@ -201,7 +114,8 @@ export function Review({ d, send, busy }) {
             {stamp(a.created)} · {faction(d, a.faction)?.name}
           </small>
           <h2>
-            {a.nick} · {a.kind === "join" ? "Вступление" : "Отпуск"}
+            {a.nick} · {kind(a)}
+            {a.origin && " из " + faction(d, a.origin)?.name}
           </h2>
           {a.kind === "join" ? (
             <>
