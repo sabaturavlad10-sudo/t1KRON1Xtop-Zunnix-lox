@@ -3,6 +3,8 @@ import {
   Forms,
   Review,
   Tracking,
+  SessionSummary,
+  Observer,
   ShiftList,
   Ranking,
   Club,
@@ -26,7 +28,7 @@ const status = {
   approved: "Одобрено",
   rejected: "Отклонено",
   paid: "Выплачено",
-  evidence: "Нужно доказательство",
+
   active: "На смене",
 };
 const clock = (ms) => new Date(Math.max(ms, 0)).toISOString().slice(11, 19);
@@ -91,7 +93,7 @@ function App() {
       () => {
         if (!document.hidden && !busy) load().catch((e) => M(e.message));
       },
-      tab === 1 || tab === 2 ? 6000 : 30000,
+      [0, 1, 2, 3].includes(tab) || panel === "Автоучёт" ? 6000 : 30000,
     );
     const refresh = () => {
       if (!document.hidden && !busy) load().catch((e) => M(e.message));
@@ -101,7 +103,7 @@ function App() {
       clearInterval(a);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [!!d.me, busy, tab]);
+  }, [!!d.me, busy, tab, panel]);
   async function send(op, p: any = {}, form = null) {
     if (busy) return;
     B(true);
@@ -119,7 +121,7 @@ function App() {
         p.proof = (await r.json()).proof;
       }
       delete p.file;
-      if (["stop", "report"].includes(op) && !p.proof)
+      if (op === "report" && !p.proof)
         throw Error("Добавьте скриншот или ссылку");
       const x = await post(op, p);
       if (op === "challenge") C(x.code);
@@ -179,7 +181,7 @@ function App() {
   const proof = (
       <>
         <label>
-          Скриншот до 8 МБ
+          Скриншот к отчёту до 8 МБ
           <input
             type="file"
             name="file"
@@ -194,8 +196,6 @@ function App() {
     target = input("target", "Telegram ID", "number");
   const me = d.me || {},
     f = d.factions || [],
-    sh = d.shifts || [],
-    active = sh.find((x) => x.status === "active"),
     now = time + d.offset,
     left = Math.max(Date.parse(d.end) - now, 0),
     budget = d.budget,
@@ -205,7 +205,7 @@ function App() {
     ...(me.role !== "accountant" ? ["Проверки"] : []),
     ...(["owner", "leader"].includes(me.role) ? ["Заявки", "Состав"] : []),
     ...(admin ? ["Сотрудники", "Фракции", "Аудит"] : []),
-    ...(me.role === "owner" ? ["Рассылки"] : []),
+    ...(me.role === "owner" ? ["Автоучёт", "Рассылки"] : []),
   ];
   const view = panels.includes(panel) ? panel : panels[0];
   const queue = (name, rows = [], op) => (
@@ -322,17 +322,6 @@ function App() {
             </small>
           )}
         </header>
-        {d.prompt && Date.parse(d.prompt.until) > now && (
-          <section className="row">
-            Проверка активности · {clock(Date.parse(d.prompt.until) - now)}
-            <button
-              disabled={busy}
-              onClick={() => send("confirm_activity", { id: d.prompt.id })}
-            >
-              Я на смене
-            </button>
-          </section>
-        )}
         {msg && <aside onClick={() => M("")}>{msg}　×</aside>}
         {!d.me ? (
           <section className="welcome">
@@ -483,22 +472,7 @@ function App() {
                     )}
                   </section>
                   <section>
-                    <small>Текущий цикл · 8 дней</small>
-                    <h1>
-                      {((d.ranking?.mine?.seconds || 0) / 3600).toFixed(2)} ч
-                    </h1>
-                    <p>Подтверждено за период · прогноз {money(d.forecast)}</p>
-                    <h2>
-                      {active
-                        ? "В смене: " +
-                          clock(
-                            Math.min(
-                              43200000,
-                              now - Date.parse(active.started),
-                            ),
-                          )
-                        : "Вне смены"}
-                    </h2>
+                    <SessionSummary d={d} />
                     <button onClick={() => T(1)}>Перейти к сменам →</button>
                   </section>
                   <section>
@@ -519,47 +493,17 @@ function App() {
               {tab === 1 && (
                 <>
                   <section>
-                    <small>Лимит смены · 12 часов</small>
-                    {(active ? active.festive : d.festive) && (
-                      <span>❄ Зимний бонус ×1,5</span>
-                    )}
-                    <h1>
-                      {active
-                        ? "В смене: " +
-                          clock(
-                            Math.min(
-                              43200000,
-                              now - Date.parse(active.started),
-                            ),
-                          )
-                        : "Вне смены"}
-                    </h1>
-                    <Tracking {...{ d, send, busy }} go={() => T(2)} />
-                    {!active && (
-                      <button
-                        disabled={busy || !me.faction}
-                        onClick={() => send("start")}
-                      >
-                        Начать смену
-                      </button>
-                    )}
-                    {sh
-                      .filter((x) => ["active", "evidence"].includes(x.status))
-                      .map((x) => (
-                        <article key={x.id}>
-                          {dt(x.started)}
-                          {form(
-                            "stop",
-                            x.ended
-                              ? "Отправить доказательство"
-                              : "Завершить смену",
-                            proof,
-                            { id: x.id },
-                          )}
-                        </article>
-                      ))}
+                    {d.festive && <span>❄ Новые сессии ×1,5</span>}
+                    <Tracking
+                      d={d}
+                      go={() => T(2)}
+                      setup={() => {
+                        P("Автоучёт");
+                        T(5);
+                      }}
+                    />
                   </section>
-                  <ShiftList d={d} now={now} />
+                  <ShiftList d={d} />
                 </>
               )}
               {tab === 2 && (
@@ -622,6 +566,9 @@ function App() {
                       </button>
                     ))}
                   </div>
+                  {view === "Автоучёт" && me.role === "owner" && (
+                    <Observer {...{ d, post, load }} />
+                  )}
                   {view === "Заявки" && <Review {...{ d, send, busy }} />}
                   {view === "Состав" && <Department {...{ d, send, busy }} />}
                   {view === "Финансы" && me.role === "owner" && (
@@ -685,7 +632,8 @@ function App() {
                   )}
                   {view === "Проверки" && (
                     <>
-                      {queue("Смены", d.work, "check")}
+                      {!!d.work?.length &&
+                        queue("Архив до автоучёта", d.work, "check")}
                       {queue("Отчёты", d.inbox, "review")}
                     </>
                   )}

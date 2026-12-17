@@ -1,0 +1,29 @@
+body {
+  background: linear-gradient(145deg, #113e4a, #081526);
+  color: #eafaff;
+  width: 290px;
+  padding: 18px;
+  font: 14px/1.5 system-ui;
+}
+strong,
+#status {
+  color: #8cf0d9;
+}
+p {
+  color: #bed5e1;
+}
+input,
+button {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+}
+button {
+  background: #80edd6;
+  color: #102537;
+  font-weight: 700;
+  cursor: pointer;
+}

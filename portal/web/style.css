@@ -843,3 +843,52 @@ body:not(.plain):before {
 .lights {
   background-repeat: repeat-x;
 }
+.monitor {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: #9bd3f010;
+  border: 1px solid #bbebff28;
+  font-size: 14px;
+  margin: 12px 0;
+  font-weight: 600;
+}
+.monitor.online {
+  color: #7bf4cd;
+  background: #7bf4cd12;
+}
+.monitor.paused {
+  color: #ffdc91;
+  background: #ffca7410;
+}
+.dot {
+  flex: 0 0 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  color: inherit;
+  box-shadow: 0 0 12px currentColor;
+}
+.hours {
+  font-size: clamp(23px, 3vw, 34px);
+  line-height: 1.15;
+  margin: 20px 0 12px;
+}
+.paircode {
+  user-select: all;
+  word-break: break-all;
+  letter-spacing: 1px;
+  font-family: monospace;
+  font-size: 17px;
+}
+ol {
+  padding-left: 22px;
+}
+li {
+  margin: 12px 0;
+}
+.monitor ~ button {
+  margin-top: 16px;
+}

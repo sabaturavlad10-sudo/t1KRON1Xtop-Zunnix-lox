@@ -39,3 +39,63 @@ class Security(IsolatedAsyncioTestCase):
                 "https://example.org",
             )
             bot.set_webhook.assert_awaited_once()
+
+    async def test_observer_http(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from main import app
+        import httpx
+        import uuid
+
+        ext = {"origin": "chrome-extension://" + "a" * 32}
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="https://test.local"
+        ) as c:
+            r = await c.get("/observer.zip")
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(len(ZipFile(BytesIO(r.content)).namelist()), 6)
+            with (
+                patch("main.limit", AsyncMock()),
+                patch("main.rpc", AsyncMock(return_value={"ok": True})) as rpc,
+            ):
+                self.assertEqual(
+                    (
+                        await c.post("/observer/roster", json={}, headers=ext)
+                    ).status_code,
+                    401,
+                )
+                self.assertEqual(
+                    (
+                        await c.post(
+                            "/observer/roster",
+                            json={},
+                            headers={"origin": "https://example.com"},
+                        )
+                    ).status_code,
+                    403,
+                )
+                r = await c.post(
+                    "/observer/enroll", json={"code": "a" * 32}, headers=ext
+                )
+                self.assertEqual(r.status_code, 200)
+                ext["Authorization"] = "Bearer " + r.json()["token"]
+                r = await c.post("/observer/roster", json={}, headers=ext)
+                self.assertEqual(r.status_code, 200)
+                sample = dict(
+                    nonce=str(uuid.uuid4()),
+                    signals={"1234": {"state": "hamburg"}},
+                    health="ok",
+                )
+                self.assertEqual(
+                    (
+                        await c.post("/observer/sample", json=sample, headers=ext)
+                    ).status_code,
+                    200,
+                )
+                sample["seconds"] = 100
+                self.assertEqual(
+                    (
+                        await c.post("/observer/sample", json=sample, headers=ext)
+                    ).status_code,
+                    422,
+                )

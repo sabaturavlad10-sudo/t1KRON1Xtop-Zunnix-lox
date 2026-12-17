@@ -28,7 +28,6 @@ const status = {
   approved: "Одобрено",
   rejected: "Отклонено",
   active: "На смене",
-  evidence: "Нужно доказательство",
 };
 const fieldData = (e) => Object.fromEntries(new FormData(e.currentTarget));
 const stamp = (s) =>
@@ -39,14 +38,6 @@ const stamp = (s) =>
     minute: "2-digit",
   });
 const faction = (d, id) => d.factions.find((f) => f.id === id);
-const signal = {
-  hamburg: "Emergency Hamburg обнаружена",
-  other: "Другая игра",
-  online: "В сети вне игры",
-  offline: "Roblox показывает офлайн",
-  unknown: "Статус недоступен",
-  in_game: "Название игры скрыто",
-};
 export function Factions({ d, send, busy }) {
   const [open, O] = useState(0);
   const applied = d.applications?.find(
@@ -270,123 +261,254 @@ export function Review({ d, send, busy }) {
     </section>
   );
 }
-export function ShiftList({ d, now }) {
+const signals = {
+  unpaired: "Наблюдатель не подключён",
+  waiting: "Ожидаем первую проверку",
+  disconnected: "Наблюдатель не в сети",
+  auth: "Нужен вход в Roblox на устройстве наблюдателя",
+  limited: "Roblox ограничил частоту запросов",
+  error: "Roblox временно недоступен",
+  unknown: "Нет данных от Roblox",
+  unassigned: "Нет назначения во фракцию",
+  vacation: "Отпуск · учёт приостановлен",
+  hidden: "Roblox скрывает название игры",
+  hamburg: "В игре · Emergency Hamburg",
+  away: "Emergency Hamburg не обнаружена",
+};
+function statusOf(d) {
+  return !d.me.faction ? "unassigned" : d.monitor?.status || "waiting";
+}
+export function SessionSummary({ d }) {
+  const mode = statusOf(d),
+    on = mode === "hamburg",
+    seconds = d.ranking?.mine?.seconds || 0;
+  const history = d.shifts?.some(
+    (s) => s.status === "approved" || s.status === "active",
+  );
   return (
-    <section>
-      <h2>Смены · текущий цикл</h2>
-      {!d.shifts?.length && (
-        <p>
-          Смена появится здесь сразу после старта. Даже две минуты войдут в
-          расчёт.
-        </p>
+    <>
+      <small>Текущий цикл · 8 дней</small>
+      <h1 className="hours">
+        {history ? duration(seconds) : "Нет учтённых сессий"}
+      </h1>
+      <p>
+        Прогноз зарплаты · <b>{history ? money(d.forecast) : "—"}</b>
+      </p>
+      <div
+        className={
+          "monitor " + (on ? "online" : mode === "away" ? "idle" : "paused")
+        }
+        role="status"
+      >
+        <span className="dot" />
+        {signals[mode] || signals.unknown}
+      </div>
+      {d.monitor?.checked && (
+        <small>Последняя проверка · {stamp(d.monitor.checked)}</small>
       )}
-      {d.shifts?.map((x) => {
-        const start = Math.max(Date.parse(x.started), Date.parse(d.since) || 0),
-          end = Math.min(
-            Date.parse(x.ended) || now,
-            Date.parse(x.started) + 43200000,
-          );
-        const seconds = Math.max(0, Math.floor((end - start) / 1000));
-        return (
-          <article key={x.id}>
-            <div className="row">
-              <b>
-                {x.name} · №{x.id}
-              </b>
-              <span>{status[x.status]}</span>
-            </div>
-            <small>
-              {stamp(x.started)} {x.ended && " — " + stamp(x.ended)} ·{" "}
-              {x.automatic ? "Авто" : "Вручную"}
-            </small>
-            <p>
-              {duration(seconds)} ·{" "}
-              {x.status === "approved" ? "Заработано" : "Оценка"}{" "}
-              {money(
-                x.status === "rejected"
-                  ? 0
-                  : Math.round((seconds * x.rate) / 3600),
-              )}
-            </p>
-            <small>
-              {money(x.rate)}/ч {x.festive && " · ❄ ×1,5"}{" "}
-              {x.signal && " · " + signal[x.signal]}
-            </small>
-            {x.note}
-          </article>
-        );
-      })}
-      <small>
-        В расчёт идут одобренные секунды этого цикла. Баланс пополняется раз в 8
-        дней.
-      </small>
-    </section>
+    </>
   );
 }
-export function Tracking({ d, send, busy, go }) {
-  const enabled = d.tracking?.enabled;
-  const active = d.shifts?.some((x) => x.status === "active");
-  const unavailable = ["auth", "unavailable"].includes(d.presence_health);
-  const launch = () => {
-    const url = "https://www.roblox.com/games/7711635737/Emergency-Hamburg";
-    const tg = (window as any).Telegram?.WebApp;
-    if (tg?.initData) tg.openLink(url);
-    else window.open(url, "_blank", "noopener,noreferrer");
-  };
-  return !d.me.faction ? (
+export function Tracking({ d, go, setup }) {
+  const mode = statusOf(d);
+  return (
     <>
-      <p>Для смены нужно назначение во фракцию.</p>
-      <button onClick={go}>Выбрать фракцию</button>
-    </>
-  ) : (
-    <article>
-      <div className="row">
-        <b>Emergency Hamburg</b>
-        <button
-          className="soft compact"
-          disabled={busy}
-          onClick={async () => {
-            if (active || (await send("start"))) launch();
-          }}
-        >
-          {active ? "Открыть игру ↗" : "Начать смену и открыть игру ↗"}
+      <SessionSummary d={d} />
+      <article>
+        {mode === "hamburg" ? (
+          <p>
+            Время и прогноз обновляются с каждой отметкой Roblox. Сессия
+            закроется автоматически.
+          </p>
+        ) : mode === "away" ? (
+          <p>
+            Учёт включён. Если вы уже играете, проверьте, кому виден ваш статус
+            Roblox.
+          </p>
+        ) : mode === "hidden" ? (
+          <p>
+            Для автоучёта наблюдатель должен видеть название игры в Roblox.
+            Скрытые интервалы не оплачиваются.
+          </p>
+        ) : mode === "unassigned" ? (
+          <button onClick={go}>Выбрать фракцию</button>
+        ) : mode === "vacation" ? (
+          <p>Учёт возобновится после отпуска.</p>
+        ) : (
+          <p>
+            Ожидаем данные от наблюдателя сервера. Уже учтённое время сохранено.
+          </p>
+        )}
+        <small>
+          Считаем присутствие в Emergency Hamburg по видимому статусу Roblox. Он
+          не подтверждает конкретный приватный сервер или активность за
+          клавиатурой.
+        </small>
+      </article>
+      {d.me.role === "owner" && (
+        <button className="soft" onClick={setup}>
+          Настройки автоучёта →
         </button>
-      </div>
-      {unavailable && (
-        <p>
-          {d.presence_health === "auth"
-            ? "Roblox требует авторизацию для проверки статуса."
-            : "Roblox временно не отвечает."}{" "}
-          {active
-            ? "Таймер идёт. Завершите смену вручную."
-            : "Запустите смену кнопкой выше."}
-        </p>
       )}
-      <div className="row">
-        <small>Автостарт при доступном статусе</small>
-        <button
-          className="soft compact"
-          disabled={busy || (!enabled && unavailable)}
-          onClick={() =>
-            send("track", { decision: enabled ? "rejected" : "approved" })
-          }
-        >
-          {enabled ? "Выключить" : "Включить"}
+    </>
+  );
+}
+export function Observer({ d, post, load }) {
+  const [code, C] = useState(""),
+    [msg, M] = useState(""),
+    [busy, B] = useState(false);
+  useEffect(() => {
+    if (!code) return;
+    const t = setTimeout(() => C(""), 300000);
+    return () => clearTimeout(t);
+  }, [code]);
+  async function change(op) {
+    B(true);
+    M("");
+    try {
+      const x = await post(op);
+      C(x.code || "");
+      await load();
+    } catch (e) {
+      M(e.message);
+    } finally {
+      B(false);
+    }
+  }
+  return (
+    <>
+      <section>
+        <small>ТОЛЬКО ВЛАДЕЛЕЦ</small>
+        <h2>Подключение наблюдателя</h2>
+        <p>
+          {d.monitor?.paired
+            ? "Устройство привязано"
+            : "Нет привязанного устройства"}
+        </p>
+        {d.monitor?.last && (
+          <small>Последний пакет · {stamp(d.monitor.last)}</small>
+        )}
+        <ol>
+          <li>
+            С компьютера скачайте и распакуйте{" "}
+            <a href="/observer.zip" download>
+              расширение ChernihivRP
+            </a>
+            .
+          </li>
+          <li>
+            В Chrome откройте <b>chrome://extensions</b>. Включите режим
+            разработчика и нажмите «Загрузить распакованное расширение».
+            Выберите папку с manifest.json.
+          </li>
+          <li>
+            В этом же профиле браузера войдите на roblox.com. Откройте
+            расширение и вставьте код ниже.
+          </li>
+        </ol>
+        <button disabled={busy} onClick={() => change("pair_device")}>
+          Получить код на 5 минут
         </button>
-      </div>
-      <p>
-        {unavailable
-          ? "Автостарт недоступен"
-          : enabled
-            ? signal[d.tracking.signal] || "Ожидаем статус Roblox"
-            : "Автостарт выключен"}
-      </p>
+        {code && (
+          <article>
+            <small>Только для вашего расширения. Не пересылайте код.</small>
+            <p className="paircode">{code}</p>
+            <button
+              className="soft"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(code);
+                  M("Скопировано");
+                } catch {
+                  M("Выделите код и скопируйте вручную");
+                }
+              }}
+            >
+              Скопировать код
+            </button>
+          </article>
+        )}
+        {msg && <p>{msg}</p>}
+        {(code || d.monitor?.paired) && (
+          <button
+            disabled={busy}
+            className="danger"
+            onClick={() =>
+              confirm(
+                "Отключить наблюдателя и закрыть сессии по последней отметке?",
+              ) && change("revoke_device")
+            }
+          >
+            Отозвать доступ и код
+          </button>
+        )}
+      </section>
+      <section>
+        <h2>Как ведётся учёт</h2>
+        <p>
+          Оставьте Chrome запущенным. Расширение проверяет назначенных
+          сотрудников примерно раз в 30 секунд. Устанавливать его игрокам не
+          нужно.
+        </p>
+        <p>
+          Если браузер отключён более 85 секунд, учёт останавливается по
+          последней отметке. Невидимый статус или ошибки Roblox не дают
+          оплачиваемого времени.
+        </p>
+        <p>
+          Связать можно один доверенный браузер. Новая привязка заменит старую.
+          Пароль и cookie Roblox не отправляются на портал.
+        </p>
+        <small>
+          Расширение передаёт Roblox ID, статус игры и хеш игрового сервера.
+          Предупредите участников об учёте. Видимость игры зависит от их
+          настроек приватности.
+        </small>
+      </section>
+    </>
+  );
+}
+export function ShiftList({ d }) {
+  return (
+    <section>
+      <h2>Сессии за цикл</h2>
+      {!d.shifts?.length && (
+        <p>После первого обнаруженного входа здесь появится сессия.</p>
+      )}
+      {d.shifts?.map((x) => (
+        <article key={x.id}>
+          <div className="row">
+            <b>
+              {x.name} · №{x.id}
+            </b>
+            <span>{x.status === "approved" ? "Учтено" : status[x.status]}</span>
+          </div>
+          <small>
+            {stamp(x.started)} — {x.ended ? stamp(x.ended) : "сейчас"}
+            {!x.automatic && " · до обновления"}
+          </small>
+          {x.status === "approved" || x.status === "active" ? (
+            <>
+              <p>
+                {duration(x.seconds)} ·{" "}
+                {x.status === "active" ? "Прогноз" : "Заработано"}{" "}
+                {money(x.earned)}
+              </p>
+              <small>
+                {money(x.rate)}/ч {x.festive && " · ❄ ×1,5"}
+              </small>
+            </>
+          ) : (
+            <p>{duration(x.seconds)} · Не входит в расчёт</p>
+          )}
+          {x.note}
+        </article>
+      ))}
       <small>
-        Если игра скрыта, начните вручную. При входе выберите сервер
-        ChernihivRP. После выхода из игры приложите доказательство участия на
-        нашем сервере. Отключение автостарта не завершает смену.
+        Учитываются секунды в пределах текущего цикла. Зарплата поступает на
+        баланс раз в 8 дней.
       </small>
-    </article>
+    </section>
   );
 }
 function Avatar({ x }) {
@@ -460,7 +582,13 @@ export function Ranking({ d }) {
               {x.badges?.map((v) => v.split(" ")[0]).join(" ")}
             </small>
           </div>
-          <b>{mode === "hours" ? duration(x.seconds) : money(x.amount)}</b>
+          <b>
+            {mode === "hours"
+              ? x.seconds
+                ? duration(x.seconds)
+                : "—"
+              : money(x.amount)}
+          </b>
           <ChevronRight size={15} />
         </button>
         {active && (
@@ -559,19 +687,21 @@ export function Club({ d, send, busy }) {
         <h2>
           <Gift size={18} /> Задания дня
         </h2>
-        <small>До полуночи по Киеву · после одобрения</small>
-        {["Завершить смену от 30 минут", "Отправить отчёт"].map((name, i) => (
-          <article className="row" key={name}>
-            {name}
-            <button
-              disabled={busy || !d.tasks?.[i] || d.claimed?.includes(i + 1)}
-              className="compact"
-              onClick={() => send("claim", { id: i + 1 })}
-            >
-              {d.claimed?.includes(i + 1) ? "✓ Получено" : "+50 €"}
-            </button>
-          </article>
-        ))}
+        <small>До полуночи по Киеву · после учёта</small>
+        {["Провести в игре от 30 минут за сессию", "Отправить отчёт"].map(
+          (name, i) => (
+            <article className="row" key={name}>
+              {name}
+              <button
+                disabled={busy || !d.tasks?.[i] || d.claimed?.includes(i + 1)}
+                className="compact"
+                onClick={() => send("claim", { id: i + 1 })}
+              >
+                {d.claimed?.includes(i + 1) ? "✓ Получено" : "+50 €"}
+              </button>
+            </article>
+          ),
+        )}
       </section>
       <section className="full">
         <details>

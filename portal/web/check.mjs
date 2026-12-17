@@ -185,9 +185,90 @@ try {
     (await d.query("select count(*) n from eh.snapshots")).rows[0].n,
     1,
   );
+  await sql(fs.readFileSync("../sql/006_automatic_sessions.sql", "utf8"));
+  await sql("set role service_role");
+  const device = "d".repeat(64),
+    pairing = "e".repeat(64);
+  for (const name of [
+    "start",
+    "stop",
+    "track",
+    "observe",
+    "presence",
+    "confirm_activity",
+  ])
+    await assert.rejects(call(2, name));
+  await assert.rejects(call(2, "pair_device", { pairing }));
+  await assert.rejects(call(2, "sample", { device }));
+  await assert.rejects(sql("select * from eh.observer"));
+  assert.equal((await call(1, "state")).monitor.status, "unpaired");
+  await call(1, "pair_device", { pairing });
+  await assert.rejects(call(0, "enroll", { pairing: "wrong", device }));
+  await call(0, "enroll", { pairing, device });
+  await assert.rejects(call(0, "enroll", { pairing, device }));
+  await assert.rejects(call(0, "roster", { device: "wrong" }));
+  const batch = async (state, health = "ok", instance = "a") => {
+    await sql(
+      "reset role;update eh.observer set issued=null;set role service_role",
+    );
+    const { nonce, ids } = await call(0, "roster", { device });
+    assert(ids.includes(11));
+    const sample = {
+      device,
+      nonce,
+      health,
+      signals: { 11: { state, instance } },
+    };
+    await call(0, "sample", sample);
+    await assert.rejects(call(0, "sample", sample));
+  };
+  await batch("away");
+  assert.equal((await call(1, "state")).monitor.status, "away");
+  await batch("hamburg");
+  await batch("hamburg");
+  assert.equal((await call(1, "state")).shifts.length, 1);
+  await sql(
+    "reset role;update eh.shifts set started=date_trunc('second',now())-interval '120 seconds',checked=date_trunc('second',now()) where uid=1;set role service_role",
+  );
+  let live = await call(1, "state");
+  assert.equal(live.ranking.mine.seconds, 120);
+  assert.equal(live.shifts[0].seconds, 120);
+  assert.equal(live.forecast, 6667);
+  await batch("away");
+  live = await call(1, "state");
+  assert.equal(live.shifts[0].status, "approved");
+  assert(live.shifts[0].seconds >= 120);
+  assert.equal(live.shifts[0].seconds, live.ranking.mine.seconds);
+  assert.equal(live.shifts[0].earned, live.forecast);
+  await batch("hamburg");
+  await batch("hamburg", "ok", "b");
+  assert.equal((await call(1, "state")).shifts.length, 3);
+  await batch("unknown", "auth");
+  live = await call(1, "state");
+  assert.equal(live.monitor.status, "auth");
+  assert(live.forecast >= 6667);
+  await batch("hidden");
+  assert.equal((await call(1, "state")).monitor.status, "hidden");
+  await batch("hamburg");
+  await sql(
+    "reset role;update eh.shifts set started=now()-interval '210 seconds',checked=now()-interval '90 seconds' where status='active';set role service_role",
+  );
+  await call(0, "tick");
+  live = await call(1, "state");
+  assert.equal(live.shifts.at(-1).seconds, 120);
+  assert.equal(live.shifts.at(-1).status, "approved");
+  await call(1, "revoke_device");
+  await assert.rejects(call(0, "roster", { device }));
+  await sql(
+    "reset role;update eh.treasury set epoch=now()-interval '193 hours';update eh.shifts set started=started-interval '2 hours',ended=ended-interval '2 hours' where uid=1;set role service_role",
+  );
+  await call(0, "tick");
+  assert.equal((await call(1, "state")).me.balance, live.forecast);
+  await call(0, "tick");
+  assert.equal((await call(1, "state")).me.balance, live.forecast);
   console.log("PASS");
 } catch (e) {
-  console.error(e.message, e.where, e.position, e.internalQuery);
+  console.error(e.stack, e.where, e.position, e.internalQuery);
   process.exitCode = 1;
 }
 await d.close();

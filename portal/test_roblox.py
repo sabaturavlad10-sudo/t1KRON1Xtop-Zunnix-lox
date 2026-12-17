@@ -38,24 +38,8 @@ class Proof(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await ownership_proof(challenge))["id"], 10)
 
 
-class Presence(unittest.TestCase):
-    def test_signals(self):
-        from worker import game_status
-
-        for fields, expected in [
-            ({}, "in_game"),
-            ({"placeId": 7711635737}, "hamburg"),
-            ({"rootPlaceId": 7711635737}, "hamburg"),
-            ({"universeId": 2992873140}, "hamburg"),
-            ({"rootPlaceId": 123}, "other"),
-        ]:
-            self.assertEqual(game_status({"userPresenceType": 2, **fields}), expected)
-        self.assertEqual(game_status({}), "unknown")
-        self.assertEqual(game_status({"userPresenceType": 0}), "offline")
-
-
 class ShiftBot(unittest.IsolatedAsyncioTestCase):
-    async def test_activity_button_and_notice(self):
+    async def test_report_notice(self):
         import worker
 
         with (
@@ -63,48 +47,43 @@ class ShiftBot(unittest.IsolatedAsyncioTestCase):
             patch.object(worker, "rpc", new_callable=AsyncMock) as rpc,
         ):
             messenger.send_message = AsyncMock()
-            rpc.side_effect = [
-                {
-                    "jobs": [
-                        dict(uid=1, id=4, prompt=9, msg="Проверка"),
-                        dict(uid=1, id=5, msg="Заявка одобрена"),
-                    ]
-                },
-                {},
-                {},
-            ]
+            rpc.side_effect = [{"jobs": [dict(uid=1, id=5, msg="Заявка одобрена")]}, {}]
             await worker.tick()
-            first, second = messenger.send_message.await_args_list
-            self.assertEqual(
-                first.kwargs["reply_markup"].inline_keyboard[0][0].callback_data,
-                "active:9",
-            )
-            self.assertIsNone(second.kwargs["reply_markup"])
+            messenger.send_message.assert_awaited_once()
             self.assertEqual(rpc.await_args.args, (0, "sent", {"id": 5}))
 
-    async def test_unavailable_presence(self):
-        import worker
+    async def test_observer_privileges(self):
+        import main
+        import uuid
+        from types import SimpleNamespace
 
+        req = SimpleNamespace(headers={}, client=SimpleNamespace(host="local"))
         with (
-            patch.object(worker, "presence_health", {"state": "unknown", "retry": 0}),
-            patch.object(worker, "http") as client,
-            patch.object(worker, "rpc", new_callable=AsyncMock) as rpc,
+            patch.object(main, "limit", AsyncMock()),
+            patch.object(main, "identity", AsyncMock(return_value=4)),
+            patch.object(main, "rpc", AsyncMock(return_value={})) as rpc,
         ):
-            import httpx
-
-            client.post = AsyncMock(
-                return_value=httpx.Response(
-                    401,
-                    request=httpx.Request(
-                        "POST", "https://presence.roblox.com/v1/presence/users"
-                    ),
-                )
-            )
-            rpc.return_value = {"watch": [{"uid": 1, "roblox": 22}]}
-            await worker.tick()
-            await worker.tick()
-            self.assertEqual(worker.presence_health["state"], "auth")
-            self.assertEqual(client.post.await_count, 1)
+            with self.assertRaises(HTTPException):
+                await main.observer_roster(req)
+            for op in [
+                "start",
+                "stop",
+                "track",
+                "sample",
+                "enroll",
+                "roster",
+                "observe",
+                "presence",
+                "confirm_activity",
+            ]:
+                with self.assertRaises(HTTPException):
+                    await main.api(op, req, main.Input(key=uuid.uuid4()))
+            rpc.assert_not_called()
+            data = await main.enroll(req, main.Enrollment(code="a" * 32))
+            req.headers["authorization"] = "Bearer " + data["token"]
+            await main.observer_roster(req)
             self.assertEqual(
-                rpc.await_args.args, (0, "observe", {"target": 1, "note": "unknown"})
+                rpc.await_args.args[2]["device"], main.digest_credential(data["token"])
             )
+            with self.assertRaises(ValueError):
+                main.Observation(state="hamburg", seconds=3600)

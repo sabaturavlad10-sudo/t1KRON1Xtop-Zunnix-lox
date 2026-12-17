@@ -1,3 +1,5 @@
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
 import base64
 from datetime import date
 from cryptography.exceptions import InvalidSignature
@@ -108,7 +110,6 @@ async def limit(key, num, ttl):
         raise HTTPException(429, "Слишком много запросов")
 
 
-presence_health = {"state": "unknown", "retry": 0}
 rank_listeners: set[asyncio.Event] = set()
 
 
@@ -141,13 +142,12 @@ async def rpc(uid, op, p=None):
         "unban",
         "faction",
         "tick",
+        "sample",
+        "revoke_device",
     }:
         for event in rank_listeners:
             event.set()
-    result = res.json()
-    if op == "state" and result.get("me"):
-        result["presence_health"] = presence_health["state"]
-    return result
+    return res.json()
 
 
 @app.middleware("http")
@@ -158,7 +158,14 @@ async def guard(req: Request, call_next):
                 req.headers["content-length"]
             ) > (8388608 if req.url.path == "/upload" else 65536):
                 return Response(status_code=413)
-            if req.url.path != "/hook" and req.headers.get("origin") != env["APP_URL"]:
+            if req.url.path.startswith("/observer/"):
+                if not re.fullmatch(
+                    r"chrome-extension://[a-p]{32}", req.headers.get("origin", "")
+                ):
+                    return Response(status_code=403)
+            elif (
+                req.url.path != "/hook" and req.headers.get("origin") != env["APP_URL"]
+            ):
                 return Response(status_code=403)
         res = await call_next(req)
     except Exception as e:
@@ -175,6 +182,87 @@ async def guard(req: Request, call_next):
     return res
 
 
+def digest_credential(value):
+    return hashlib.sha256(value.encode("ascii")).hexdigest()
+
+
+class Enrollment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(pattern=r"^[a-f0-9]{32}$")
+
+
+class Observation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state: Literal["hamburg", "away", "hidden", "unknown"]
+    instance: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+
+
+class Batch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nonce: UUID
+    health: Literal["ok", "auth", "error", "limited"]
+    signals: dict[str, Observation] = Field(max_length=250)
+
+
+@app.get("/observer.zip")
+async def observer_zip():
+    out = BytesIO()
+    with ZipFile(out, "w", compression=ZIP_DEFLATED) as z:
+        for name in (
+            "manifest.json",
+            "background.js",
+            "classify.js",
+            "panel.html",
+            "panel.js",
+            "panel.css",
+        ):
+            z.write(Path(__file__).parent / "observer" / name, name)
+    return Response(
+        out.getvalue(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": "attachment; filename=ChernihivRP-observer.zip"
+        },
+    )
+
+
+@app.post("/observer/enroll")
+async def enroll(req: Request, body: Enrollment):
+    await limit("observer-pair:" + req.client.host, 6, 300)
+    token = secrets.token_hex(32)
+    await rpc(
+        0,
+        "enroll",
+        {"pairing": digest_credential(body.code), "device": digest_credential(token)},
+    )
+    return {"token": token}
+
+
+async def observer_auth(req: Request):
+    auth = req.headers.get("authorization", "")
+    if not re.fullmatch(r"Bearer [a-f0-9]{64}", auth):
+        raise HTTPException(401)
+    await limit("observer-ip:" + req.client.host, 40, 60)
+    return digest_credential(auth[7:])
+
+
+@app.post("/observer/roster")
+async def observer_roster(req: Request):
+    return await rpc(0, "roster", {"device": await observer_auth(req)})
+
+
+@app.post("/observer/sample")
+async def observer_sample(req: Request, body: Batch):
+    device = await observer_auth(req)
+    if any(not re.fullmatch(r"[1-9][0-9]{0,15}", k) for k in body.signals):
+        raise HTTPException(400)
+    return await rpc(
+        0,
+        "sample",
+        dict(device=device, **body.model_dump(mode="json", exclude_none=True)),
+    )
+
+
 @app.get("/health")
 async def health():
     return {"ok": True}
@@ -187,17 +275,6 @@ async def hook(req: Request):
     ):
         raise HTTPException(403)
     upd = Update.model_validate(await req.json())
-    cb = upd.callback_query
-    if cb and re.fullmatch(r"active:[0-9]{1,10}", cb.data or ""):
-        try:
-            await rpc(
-                cb.from_user.id, "confirm_activity", {"id": int(cb.data.split(":")[1])}
-            )
-            text = "Активность подтверждена"
-        except HTTPException as error:
-            text = str(error.detail)[:180]
-        await bot.answer_callback_query(cb.id, text=text)
-        return True
     m = upd.message
     if m and m.chat.type == "private" and m.text and m.text.startswith("/start"):
         await limit("bot:" + str(m.chat.id), 10, 60)
@@ -511,6 +588,13 @@ async def rankings(req: Request):
 @app.post("/api/{op}")
 async def api(op: str, req: Request, body: Input):
     uid = await identity(req)
+    if op in ("pair_device", "revoke_device"):
+        await limit("pair-owner:" + str(uid), 6, 300)
+        if op == "pair_device":
+            code = secrets.token_hex(16)
+            await rpc(uid, op, {"pairing": digest_credential(code)})
+            return {"code": code}
+        return await rpc(uid, op)
     prefix = "https://evidence.invalid/"
     if op == "evidence":
         state = await rpc(uid, "state")
@@ -544,7 +628,6 @@ async def api(op: str, req: Request, body: Input):
         "vacation",
         "decide",
         "festive",
-        "track",
         "rankup",
         "warn",
         "ban",
@@ -559,8 +642,6 @@ async def api(op: str, req: Request, body: Input):
         "state",
         "challenge",
         "verify",
-        "start",
-        "stop",
         "report",
         "withdraw",
         "process",
@@ -570,7 +651,6 @@ async def api(op: str, req: Request, body: Input):
         "access",
         "dismiss",
         "broadcast",
-        "confirm_activity",
         "faction",
         "bonus",
         "cash",
@@ -584,10 +664,15 @@ async def api(op: str, req: Request, body: Input):
             80 if op == "staff" else 3000
         ):
             raise HTTPException(400, "Проверьте длину текста")
-    if op in ("challenge", "verify", "report", "withdraw", "start"):
+    if op in (
+        "challenge",
+        "verify",
+        "report",
+        "withdraw",
+    ):
         await limit(
             f"{uid}:{op}",
-            3 if op in ("withdraw", "start") else (15 if op == "verify" else 5),
+            3 if op in ("withdraw",) else (15 if op == "verify" else 5),
             900 if op in ("challenge", "verify") else 600,
         )
     if op == "challenge":
