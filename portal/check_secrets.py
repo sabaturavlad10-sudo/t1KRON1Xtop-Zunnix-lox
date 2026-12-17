@@ -5,6 +5,8 @@ import subprocess
 import sys
 
 patterns = [
+    rb"_\|WARNING:-DO-NOT-SHARE-THIS",
+    rb"\.ROBLOSECURITY=[^\s\x22\x27]{30,}",
     rb"(?<![0-9])[0-9]{6,13}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])",
     rb"sb_secret_[a-zA-Z0-9_-]{20,}",
     rb"eyJ[\w-]{15,}\.eyJ[\w-]{30,}\.[\w-]{25,}",

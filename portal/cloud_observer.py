@@ -1,0 +1,144 @@
+"""One private Render integration. Only normalized game status reaches the portal."""
+
+import asyncio
+import hashlib
+import logging
+import re
+from pathlib import Path
+import httpx
+
+SECRET = Path("/etc/secrets/observer.session")
+ACCOUNT_URL = "https://users.roblox.com/v1/users/authenticated"
+PRESENCE_URL = "https://presence.roblox.com/v1/presence/users"
+logger = logging.getLogger("uvicorn.error")
+
+
+def classify(row):
+    state = row.get("userPresenceType")
+    if state in (0, 1, 3):
+        return {"state": "away"}
+    if state != 2:
+        return {"state": "unknown"}
+    if row.get("universeId") != 2992873140 and 7711635737 not in (
+        row.get("rootPlaceId"),
+        row.get("placeId"),
+    ):
+        return {
+            "state": "away"
+            if row.get("rootPlaceId") or row.get("universeId")
+            else "hidden"
+        }
+    signal = {"state": "hamburg"}
+    instance = row.get("gameId")
+    if isinstance(instance, str) and instance:
+        signal["instance"] = hashlib.sha256(instance.encode()).hexdigest()
+    return signal
+
+
+class Unavailable(Exception):
+    def __init__(self, status, delay=60):
+        self.status = status
+        self.delay = delay
+        super().__init__(status)
+
+
+def settings(path):
+    try:
+        account, secret = path.read_text(encoding="ascii").strip().splitlines()
+    except (ValueError, OSError):
+        raise Unavailable("setup") from None
+    if (
+        not re.fullmatch(r"[1-9][0-9]{0,15}", account)
+        or not re.fullmatch(r"[!-~]{40,8192}", secret)
+        or any(x in secret for x in (";", ",", '"', "\\"))
+        or secret.startswith(".ROBLOSECURITY=")
+    ):
+        raise Unavailable("setup")
+    return int(account), secret
+
+
+def decode(response):
+    if response.status_code in (401, 403):
+        raise Unavailable("auth", 900)
+    if response.status_code == 429:
+        delay = response.headers.get("retry-after", "")
+        raise Unavailable("limited", max(60, int(delay)) if delay.isdigit() else 120)
+    if response.status_code != 200:
+        raise Unavailable("error")
+    obj = response.json()
+    if not isinstance(obj, dict):
+        raise Unavailable("error")
+    return obj
+
+
+async def read_presence(client, ids):
+    signals = {}
+    for pos in range(0, len(ids), 50):
+        block = ids[pos : pos + 50]
+        payload = {"userIds": block}
+        response = await client.post(PRESENCE_URL, json=payload)
+        if response.status_code == 403 and response.headers.get("x-csrf-token"):
+            response = await client.post(
+                PRESENCE_URL,
+                json=payload,
+                headers={"x-csrf-token": response.headers["x-csrf-token"]},
+            )
+        rows = decode(response).get("userPresences")
+        if not isinstance(rows, list):
+            raise Unavailable("error")
+        for row in rows:
+            if isinstance(row, dict) and row.get("userId") in block:
+                signals[str(row["userId"])] = classify(row)
+    return signals
+
+
+async def sync(client, account, rpc):
+    verified = decode(await client.get(ACCOUNT_URL))
+    if verified.get("id") != account:
+        raise Unavailable("wrong", 900)
+    roster = await rpc(0, "cloud_roster")
+    async with asyncio.timeout(35):
+        signals = await read_presence(client, roster["ids"])
+    await rpc(
+        0,
+        "cloud_sample",
+        {
+            "nonce": roster["nonce"],
+            "health": "ok",
+            "account": account,
+            "signals": signals,
+        },
+    )
+
+
+async def observe(rpc):
+    # This client must never be reused for Telegram, Supabase or user-provided URLs.
+    async with httpx.AsyncClient(
+        timeout=7, trust_env=False, follow_redirects=False
+    ) as client:
+        account = None
+        last = None
+        while True:
+            delay = 30
+            try:
+                if account is None:
+                    account, secret = settings(SECRET)
+                    client.cookies.set(
+                        ".ROBLOSECURITY", secret, domain=".roblox.com", path="/"
+                    )
+                    del secret
+                await sync(client, account, rpc)
+                status = "ok"
+            except Unavailable as e:
+                status, delay = e.status, e.delay
+            except Exception:
+                status, delay = "error", 60
+            if last != status:
+                logger.info("Cloud observer state %s", status)
+                last = status
+            if status != "ok":
+                try:
+                    await rpc(0, "cloud_status", {"health": status})
+                except Exception:
+                    logger.warning("Cloud observer status update unavailable")
+            await asyncio.sleep(delay)

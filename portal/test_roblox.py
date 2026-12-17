@@ -63,8 +63,6 @@ class ShiftBot(unittest.IsolatedAsyncioTestCase):
             patch.object(main, "identity", AsyncMock(return_value=4)),
             patch.object(main, "rpc", AsyncMock(return_value={})) as rpc,
         ):
-            with self.assertRaises(HTTPException):
-                await main.observer_roster(req)
             for op in [
                 "start",
                 "stop",
@@ -73,17 +71,14 @@ class ShiftBot(unittest.IsolatedAsyncioTestCase):
                 "enroll",
                 "roster",
                 "observe",
+                "cloud_status",
+                "cloud_sample",
+                "cloud_roster",
+                "pair_device",
+                "revoke_device",
                 "presence",
                 "confirm_activity",
             ]:
                 with self.assertRaises(HTTPException):
                     await main.api(op, req, main.Input(key=uuid.uuid4()))
             rpc.assert_not_called()
-            data = await main.enroll(req, main.Enrollment(code="a" * 32))
-            req.headers["authorization"] = "Bearer " + data["token"]
-            await main.observer_roster(req)
-            self.assertEqual(
-                rpc.await_args.args[2]["device"], main.digest_credential(data["token"])
-            )
-            with self.assertRaises(ValueError):
-                main.Observation(state="hamburg", seconds=3600)

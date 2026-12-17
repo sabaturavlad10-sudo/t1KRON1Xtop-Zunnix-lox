@@ -41,14 +41,22 @@ async def configure_bot():
     )
 
 
-async def run():
-    await configure_bot()
+async def jobs():
     while True:
         try:
             await tick()
         except Exception as e:
             await alert("Ошибка worker " + type(e).__name__)
         await asyncio.sleep(20)
+
+
+async def run():
+    from cloud_observer import observe
+
+    await configure_bot()
+    async with asyncio.TaskGroup() as tasks:
+        tasks.create_task(jobs())
+        tasks.create_task(observe(rpc))
 
 
 if __name__ == "__main__":

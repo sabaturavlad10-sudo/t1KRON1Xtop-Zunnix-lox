@@ -262,10 +262,11 @@ export function Review({ d, send, busy }) {
   );
 }
 const signals = {
-  unpaired: "Наблюдатель не подключён",
+  setup: "Облачный наблюдатель ожидает настройки",
+  wrong: "ID наблюдателя не совпадает",
   waiting: "Ожидаем первую проверку",
   disconnected: "Наблюдатель не в сети",
-  auth: "Нужен вход в Roblox на устройстве наблюдателя",
+  auth: "Roblox не подтвердил сессию наблюдателя",
   limited: "Roblox ограничил частоту запросов",
   error: "Roblox временно недоступен",
   unknown: "Нет данных от Roblox",
@@ -353,116 +354,49 @@ export function Tracking({ d, go, setup }) {
     </>
   );
 }
-export function Observer({ d, post, load }) {
-  const [code, C] = useState(""),
-    [msg, M] = useState(""),
-    [busy, B] = useState(false);
-  useEffect(() => {
-    if (!code) return;
-    const t = setTimeout(() => C(""), 300000);
-    return () => clearTimeout(t);
-  }, [code]);
-  async function change(op) {
-    B(true);
-    M("");
-    try {
-      const x = await post(op);
-      C(x.code || "");
-      await load();
-    } catch (e) {
-      M(e.message);
-    } finally {
-      B(false);
-    }
-  }
+export function Observer({ d }) {
+  const { health = "setup", last, account } = d.monitor || {};
   return (
     <>
       <section>
-        <small>ТОЛЬКО ВЛАДЕЛЕЦ</small>
-        <h2>Подключение наблюдателя</h2>
+        <small>CHERNIHIV RP · RENDER</small>
+        <h2>Облачный наблюдатель</h2>
+        <div
+          role="status"
+          className={"monitor " + (health === "ok" ? "online" : "paused")}
+        >
+          <span className="dot" />
+          {health === "ok"
+            ? "Roblox подключён"
+            : signals[health] || signals.waiting}
+        </div>
+        {account && <p>Roblox ID наблюдателя · {account}</p>}
+        {last && <small>Связь с сервисом · {stamp(last)}</small>}
         <p>
-          {d.monitor?.paired
-            ? "Устройство привязано"
-            : "Нет привязанного устройства"}
+          Проверка примерно каждые 30 секунд, пока сервис работает. Игрокам и
+          владельцу не нужны расширения или включённый компьютер.
         </p>
-        {d.monitor?.last && (
-          <small>Последний пакет · {stamp(d.monitor.last)}</small>
-        )}
-        <ol>
-          <li>
-            С компьютера скачайте и распакуйте{" "}
-            <a href="/observer.zip" download>
-              расширение ChernihivRP
-            </a>
-            .
-          </li>
-          <li>
-            В Chrome откройте <b>chrome://extensions</b>. Включите режим
-            разработчика и нажмите «Загрузить распакованное расширение».
-            Выберите папку с manifest.json.
-          </li>
-          <li>
-            В этом же профиле браузера войдите на roblox.com. Откройте
-            расширение и вставьте код ниже.
-          </li>
-        </ol>
-        <button disabled={busy} onClick={() => change("pair_device")}>
-          Получить код на 5 минут
-        </button>
-        {code && (
-          <article>
-            <small>Только для вашего расширения. Не пересылайте код.</small>
-            <p className="paircode">{code}</p>
-            <button
-              className="soft"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(code);
-                  M("Скопировано");
-                } catch {
-                  M("Выделите код и скопируйте вручную");
-                }
-              }}
-            >
-              Скопировать код
-            </button>
-          </article>
-        )}
-        {msg && <p>{msg}</p>}
-        {(code || d.monitor?.paired) && (
-          <button
-            disabled={busy}
-            className="danger"
-            onClick={() =>
-              confirm(
-                "Отключить наблюдателя и закрыть сессии по последней отметке?",
-              ) && change("revoke_device")
-            }
-          >
-            Отозвать доступ и код
-          </button>
+        {health !== "ok" && (
+          <small>
+            Доступ настраивает владелец сервиса в Render. Никогда не вводите
+            пароль или данные сессии на этом портале.
+          </small>
         )}
       </section>
       <section>
-        <h2>Как ведётся учёт</h2>
+        <h2>Что учитывается</h2>
         <p>
-          Оставьте Chrome запущенным. Расширение проверяет назначенных
-          сотрудников примерно раз в 30 секунд. Устанавливать его игрокам не
-          нужно.
+          Наблюдатель проверяет видимый статус сотрудников, назначенных во
+          фракции. Уведомите их об учёте времени.
         </p>
         <p>
-          Если браузер отключён более 85 секунд, учёт останавливается по
-          последней отметке. Невидимый статус или ошибки Roblox не дают
-          оплачиваемого времени.
-        </p>
-        <p>
-          Связать можно один доверенный браузер. Новая привязка заменит старую.
-          Пароль и cookie Roblox не отправляются на портал.
+          Roblox должен показывать название игры аккаунту наблюдателя. Скрытые
+          периоды и перерывы в связи не оплачиваются. При отключении сервиса
+          более чем на 85 секунд расчёт завершается по последней отметке.
         </p>
         <small>
-          Расширение передаёт Roblox ID, статус игры и хеш игрового сервера.
-          Предупредите участников об учёте. Видимость игры зависит от их
-          настроек приватности.
+          Учитывается Emergency Hamburg на любом сервере. Приватный сервер и
+          активность за клавиатурой не определяются.
         </small>
       </section>
     </>

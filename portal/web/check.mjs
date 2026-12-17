@@ -266,6 +266,36 @@ try {
   assert.equal((await call(1, "state")).me.balance, live.forecast);
   await call(0, "tick");
   assert.equal((await call(1, "state")).me.balance, live.forecast);
+  await sql("reset role");
+  await sql(fs.readFileSync("../sql/007_cloud_observer.sql", "utf8"));
+  await sql("set role service_role");
+  assert.equal((await call(1, "state")).monitor.status, "setup");
+  for (const name of [
+    "roster",
+    "sample",
+    "enroll",
+    "cloud_roster",
+    "cloud_status",
+    "cloud_sample",
+    "pair_device",
+  ])
+    await assert.rejects(call(1, name));
+  await assert.rejects(call(0, "roster", { device }));
+  const next = await call(0, "cloud_roster");
+  const packet = {
+    nonce: next.nonce,
+    account: 345,
+    health: "ok",
+    signals: { 11: { state: "hamburg" } },
+  };
+  await call(0, "cloud_sample", packet);
+  await assert.rejects(call(0, "cloud_sample", packet));
+  assert.equal((await call(1, "state")).monitor.status, "hamburg");
+  assert.equal((await call(1, "state")).monitor.account, 345);
+  assert.equal((await call(2, "state")).monitor.account, null);
+  await call(0, "cloud_status", { health: "auth" });
+  assert.equal((await call(1, "state")).monitor.status, "auth");
+  assert.equal((await call(1, "state")).shifts[0].status, "approved");
   console.log("PASS");
 } catch (e) {
   console.error(e.stack, e.where, e.position, e.internalQuery);

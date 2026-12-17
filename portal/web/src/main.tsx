@@ -567,7 +567,7 @@ function App() {
                     ))}
                   </div>
                   {view === "Автоучёт" && me.role === "owner" && (
-                    <Observer {...{ d, post, load }} />
+                    <Observer d={d} />
                   )}
                   {view === "Заявки" && <Review {...{ d, send, busy }} />}
                   {view === "Состав" && <Department {...{ d, send, busy }} />}
