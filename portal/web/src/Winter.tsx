@@ -56,7 +56,7 @@ export function Brand() {
   return (
     <strong className="brand">
       <i>
-        <Snowflake size={24} />
+        <ShieldCheck size={25} strokeWidth={1.8} />
       </i>
       Chernihiv<span>RP</span>
     </strong>

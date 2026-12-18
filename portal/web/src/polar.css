@@ -8,47 +8,6 @@
   opacity: 0.76;
   mask-image: linear-gradient(transparent, #000 38%);
 }
-.iceScene {
-  isolation: isolate;
-  position: relative;
-  overflow: hidden;
-  border-radius: 17px;
-  aspect-ratio: 2.625;
-  background: radial-gradient(at 70% 20%, var(--tint), #07182e 85%);
-  box-shadow: 0 10px 24px #020f272f;
-}
-.iceScene img {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 0.55s;
-}
-.iceScene:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow:
-    inset 0 1px 1px #effaff55,
-    inset 0 0 0 1px #90beff30;
-}
-.iceScene span {
-  position: absolute;
-  left: 12px;
-  top: 11px;
-  border-radius: 9px;
-  padding: 5px 9px;
-  background: #031225a8;
-  color: #daefff;
-  font: bold 10px monospace;
-  letter-spacing: 1px;
-}
-@media (hover: hover) {
-  .dept:hover .iceScene img {
-    transform: scale(1.055);
-  }
-}
 .binding,
 .icePass {
   display: grid;
@@ -105,67 +64,6 @@
   }
   .icePass .credential {
     flex-wrap: wrap;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .iceScene img {
-    transition: none;
-  }
-}
-
-/* Static rim lighting. Keep borders independent of layout and animation. */
-:root {
-  --edge: #acd9ff38;
-  --shine: inset 0 1px 0 #e7faff24, inset 0 -1px 0 #05122342;
-  --rim-top: #c8edff55;
-  --rim-side: #afdfff31;
-}
-:is(section, nav, .sheet, .personal, .icePass, .deptNav, .seg) {
-  border-color: var(--rim-top) var(--rim-side) #8ec7ff24 #bde8ff40;
-}
-:is(section.hero, section.current, .personal, .sheet) {
-  outline: 1px solid #d5faff1c;
-  outline-offset: -3px;
-}
-:is(
-  button.soft,
-  button.round,
-  .score .rankrow,
-  .deptData,
-  .iceScene,
-  .monitor,
-  .tag,
-  .tile
-) {
-  outline: 1px solid #b8e3ff2e;
-  outline-offset: -1px;
-}
-button:not(.soft, .subtle, .round, .rankrow):enabled {
-  border-top-color: #f1ffff70;
-}
-nav button:not(.on):enabled,
-.seg button[aria-pressed="false"]:enabled,
-.deptNav button[aria-pressed="false"]:enabled {
-  border-top-color: transparent;
-}
-input,
-textarea,
-select {
-  border-color: #8ecaff33 #b0dbff40 #c4eaff50;
-}
-:where(button, a, summary, input, textarea, select):focus-visible {
-  outline: 2px solid #99e4ff !important;
-  outline-offset: 2px;
-}
-@media (hover: hover) {
-  button.soft:enabled:hover,
-  .rankrow:hover {
-    outline-color: #bdeaff72;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .flurry {
-    display: none;
   }
 }
 .ownerStep {

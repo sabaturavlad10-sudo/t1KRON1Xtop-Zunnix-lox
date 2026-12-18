@@ -9,7 +9,7 @@
   --pink: #ffa4b6;
   --edge: #b9daff26;
   --shine: inset 0 1px 0 #e7faff19, inset 0 -1px 0 #b8d7ff06;
-  --glass:
+  --surface:
     linear-gradient(123deg, #b8deff0f, transparent 58%),
     linear-gradient(165deg, #193453c4, #0d2038db);
   --r: 25px;
@@ -299,14 +299,6 @@ button:disabled,
   box-shadow: var(--shine);
   border-color: var(--edge);
 }
-.soft,
-.pass,
-.round,
-.seg,
-.deptNav {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
 .compact,
 .round,
 .row > button {
@@ -417,20 +409,12 @@ section,
 aside,
 .board .score button,
 .quick button {
-  background: var(--glass);
+  background: var(--surface);
   border: 1px solid var(--edge);
   border-radius: var(--r);
   box-shadow:
     var(--shine),
     0 12px 32px #000b1b20;
-}
-nav,
-aside,
-.personal,
-.sheet,
-section {
-  backdrop-filter: blur(22px) saturate(125%);
-  -webkit-backdrop-filter: blur(22px) saturate(125%);
 }
 nav {
   gap: 4px;
@@ -468,7 +452,6 @@ nav .on,
 }
 nav .on svg {
   color: #95e4ff;
-  filter: drop-shadow(0 0 6px #59caff70);
 }
 .grid {
   display: grid;
@@ -679,7 +662,7 @@ article > button {
 .wallet {
   background:
     radial-gradient(ellipse at right top, #1a9fc52b, transparent 66%),
-    var(--glass);
+    var(--surface);
 }
 .wallet .sum {
   font-size: clamp(32px, 4vw, 45px);
@@ -981,7 +964,7 @@ progress::-moz-progress-bar {
       color-mix(in srgb, var(--medal) 20%, transparent),
       transparent 80%
     ),
-    var(--glass);
+    var(--surface);
 }
 .board .score.place1 button {
   padding-block: 33px;
@@ -1110,7 +1093,6 @@ dialog[open] {
 }
 dialog::backdrop {
   background: #010a1c96;
-  backdrop-filter: blur(7px);
 }
 body:has(dialog[open]) {
   overflow: hidden;

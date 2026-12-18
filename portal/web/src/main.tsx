@@ -1,3 +1,4 @@
+import { Access } from "./Access";
 import { Ridge, Binding, LinkQueue } from "./Tracker";
 import {
   Review,
@@ -49,10 +50,10 @@ const tg = (window as any).Telegram?.WebApp;
 tg?.ready();
 tg?.expand?.();
 if (tg?.isVersionAtLeast?.("6.1")) {
-  tg.setHeaderColor?.("#0c0d1a");
-  tg.setBackgroundColor?.("#0c0d1a");
+  tg.setHeaderColor?.("#101722");
+  tg.setBackgroundColor?.("#101722");
 }
-if (tg?.isVersionAtLeast?.("7.10")) tg.setBottomBarColor?.("#0c0d1a");
+if (tg?.isVersionAtLeast?.("7.10")) tg.setBottomBarColor?.("#101722");
 const money = (n = 0) =>
   ((n || 0) / 100).toLocaleString("ru-RU", {
     style: "currency",
@@ -338,6 +339,13 @@ function App() {
     f = d.factions || [],
     budget = d.budget,
     admin = ["admin", "owner"].includes(me.role);
+  const [directoryStart, setDirectoryStart] = useState(0);
+  const member = me.member === true;
+  function openDirectory(page = 0) {
+    setDirectoryStart(page);
+    T(2);
+    window.scrollTo(0, 0);
+  }
   const panels = [
     ...(budget ? ["Обзор", "Финансы"] : []),
     ...(me.role !== "accountant" ? ["Проверки"] : []),
@@ -360,7 +368,9 @@ function App() {
       {rows?.map((x) => (
         <article key={x.id}>
           <b>
-            {x.nick} · №{x.id}
+            {x.nick} · №{x.id}{" "}
+            {x.faction &&
+              " · " + (f.find((v) => v.id === x.faction)?.name || "Архив")}
           </b>
           <p>
             {x.repeated && "Проверьте повторное доказательство · "}
@@ -419,14 +429,40 @@ function App() {
                 form(
                   op,
                   "Одобрить",
-                  op === "review" && admin ? (
-                    <input
-                      name="amount"
-                      type="number"
-                      min="0"
-                      step=".01"
-                      placeholder="Премия, €"
-                    />
+                  op === "review" && (admin || me.role === "leader") ? (
+                    <label>
+                      Премия за отчёт, €
+                      <input
+                        name="amount"
+                        type="number"
+                        min="0"
+                        step=".01"
+                        placeholder="Без премии"
+                        max={
+                          me.role === "leader"
+                            ? Math.round(
+                                ((f.find((v) => v.id === x.faction)?.rate ||
+                                  0) *
+                                  x.minutes) /
+                                  60,
+                              ) / 100
+                            : undefined
+                        }
+                      />
+                      {me.role === "leader" && (
+                        <small>
+                          До{" "}
+                          {money(
+                            Math.round(
+                              ((f.find((v) => v.id === x.faction)?.rate || 0) *
+                                x.minutes) /
+                                60,
+                            ),
+                          )}{" "}
+                          по ставке фракции
+                        </small>
+                      )}
+                    </label>
                   ) : null,
                   { id: x.id, decision: "approved" },
                 )
@@ -444,7 +480,8 @@ function App() {
         <b>{x.reason || x.description || "№" + x.id}</b>{" "}
         {x.amount && money(x.amount)}{" "}
         <small>
-          {status[x.status]} {dt(x.ts || x.started)}
+          <span className={"record " + x.status}>{status[x.status]}</span>{" "}
+          {dt(x.ts || x.started)}
         </small>
         {x.note}
       </article>
@@ -572,63 +609,71 @@ function App() {
                 {form("login", "Продолжить", input("pin", "Код из Telegram"))}
               </>
             ) : d.verify ? (
-              <Binding {...{ d, send, busy }}>
-                <p>
-                  Подтвердите аккаунт через название сохранённого образа Roblox.
-                  Код действует 15 минут.
+              <>
+                {" "}
+                <p className="verificationInfo">
+                  Для доступа к отчётам и выплатам подтвердите Roblox и вступите
+                  во фракцию.
                 </p>
-                {form(
-                  "challenge",
-                  code ? "Заменить код" : "Получить код",
-                  input("note", "Roblox Username"),
-                )}
-                {code && (
-                  <>
-                    <small>Название нового образа</small>
-                    <h2 style={{ userSelect: "all" }}>{code}</h2>
-                    <button
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(code);
-                          M("Код скопирован");
-                        } catch {
-                          M("Выделите и скопируйте код вручную");
-                        }
-                      }}
-                    >
-                      Скопировать код
-                    </button>
-                  </>
-                )}
-                <ol>
-                  <li>
-                    Откройте{" "}
-                    <a
-                      href="https://www.roblox.com/my/avatar"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      редактор аватара Roblox <ArrowUpRight size={15} />
-                    </a>
-                    .
-                  </li>
-                  <li>
-                    В Characters → Creations сохраните текущий образ под именем
-                    из кода. Покупки не нужны.
-                  </li>
-                  <li>
-                    Вернитесь сюда и нажмите «Проверить». После привязки можно
-                    удалить образ.
-                  </li>
-                </ol>
-                <small>
-                  Если уже получили код, используйте его до истечения срока.
-                  Новый код отменяет предыдущий. Одного About может не хватить.
-                </small>
-                <button disabled={busy} onClick={() => send("verify")}>
-                  Проверить
-                </button>
-              </Binding>
+                <Binding {...{ d, send, busy }}>
+                  <p>
+                    Подтвердите аккаунт через название сохранённого образа
+                    Roblox. Код действует 15 минут.
+                  </p>
+                  {form(
+                    "challenge",
+                    code ? "Заменить код" : "Получить код",
+                    input("note", "Roblox Username"),
+                  )}
+                  {code && (
+                    <>
+                      <small>Название нового образа</small>
+                      <h2 style={{ userSelect: "all" }}>{code}</h2>
+                      <button
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(code);
+                            M("Код скопирован");
+                          } catch {
+                            M("Выделите и скопируйте код вручную");
+                          }
+                        }}
+                      >
+                        Скопировать код
+                      </button>
+                    </>
+                  )}
+                  <ol>
+                    <li>
+                      Откройте{" "}
+                      <a
+                        href="https://www.roblox.com/my/avatar"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        редактор аватара Roblox <ArrowUpRight size={15} />
+                      </a>
+                      .
+                    </li>
+                    <li>
+                      В Characters → Creations сохраните текущий образ под
+                      именем из кода. Покупки не нужны.
+                    </li>
+                    <li>
+                      Вернитесь сюда и нажмите «Проверить». После привязки можно
+                      удалить образ.
+                    </li>
+                  </ol>
+                  <small>
+                    Если уже получили код, используйте его до истечения срока.
+                    Новый код отменяет предыдущий. Одного About может не
+                    хватить.
+                  </small>
+                  <button disabled={busy} onClick={() => send("verify")}>
+                    Проверить
+                  </button>
+                </Binding>
+              </>
             ) : (
               <button onClick={() => location.reload()}>Обновить</button>
             )}
@@ -650,6 +695,7 @@ function App() {
                   className={tab === i ? "on" : ""}
                   onClick={() => {
                     tap();
+                    setDirectoryStart(0);
                     T(i);
                     window.scrollTo(0, 0);
                     M("");
@@ -702,113 +748,122 @@ function App() {
                         </div>
                       </div>
                     </div>
-                    <button
-                      className="compact soft pass"
-                      onClick={() => (me.faction ? show("Мой документ") : T(2))}
-                    >
-                      <IdCard size={18} />
-                      {me.faction ? "Удостоверение" : "Выбрать фракцию"}
-                      <ChevronRight size={15} />
-                    </button>
-                  </section>
-                  <section className="wallet">
-                    {privateMode && (
-                      <div className="walletArt" aria-hidden="true">
-                        <Snowflake size={29} />
-                      </div>
-                    )}
-                    <div className="row">
-                      <h2>
-                        <i className="tile">
-                          <Wallet size={19} />
-                        </i>{" "}
-                        Баланс
-                      </h2>
+                    {member && (
                       <button
-                        className="round soft"
-                        aria-label={
-                          privateMode ? "Показать сумму" : "Скрыть сумму"
-                        }
-                        aria-pressed={privateMode}
-                        onClick={() => {
-                          localStorage.setItem(
-                            "balanceVisible",
-                            privateMode ? "yes" : "no",
-                          );
-                          hide(!privateMode);
-                        }}
+                        className="compact soft pass"
+                        onClick={() => show("Мой документ")}
                       >
-                        {privateMode ? <EyeOff size={17} /> : <Eye size={17} />}
+                        <IdCard size={18} />
+                        Удостоверение
+                        <ChevronRight size={15} />
                       </button>
-                    </div>
-                    <h1 className="sum" key={me.available}>
-                      {privateMode ? "•••• €" : money(me.available)}
-                    </h1>
-                    <div className="row">
-                      <small>Доступно для вывода</small>
-                      <small>
-                        {privateMode
-                          ? ""
-                          : Math.min(100, Math.floor(me.available / 15000)) +
-                            "%"}
-                      </small>
-                    </div>
-                    <progress
-                      aria-label="До вывода"
-                      value={privateMode ? 0 : me.available}
-                      max={1500000}
-                    />
-                    <p>
-                      {privateMode
-                        ? "Откройте баланс для вывода от 15 000 €"
-                        : me.available < 1500000
-                          ? "Накопите ещё " + money(1500000 - me.available)
-                          : "Минимум 15 000 € достигнут"}
-                    </p>
-                    {privateMode ||
-                    me.available < 1500000 ||
-                    me.available < me.balance ? (
-                      <button disabled>
-                        {!privateMode && me.balance > me.available
-                          ? "В резерве " + money(me.balance - me.available)
-                          : "Вывести в игру"}
-                      </button>
-                    ) : (
-                      form(
-                        "withdraw",
-                        "Вывести в игру",
-                        <label>
-                          Сумма в евро
-                          <input
-                            type="number"
-                            name="amount"
-                            min={15000}
-                            max={me.available / 100}
-                            defaultValue={15000}
-                            step=".01"
-                            required
-                          />
-                        </label>,
-                      )
                     )}
                   </section>
-                  <section className="activity">
-                    <div className="row">
-                      <h2>
-                        <i className="tile t2">
-                          <Clock3 size={19} />
-                        </i>
-                        Смены
-                      </h2>
-                      <span className="tag">
-                        {d.festive ? "Бонус ×1,5" : "8 дней"}
-                      </span>
-                    </div>
-                    <SessionSummary d={d} />
-                    <button className="soft" onClick={() => T(1)}>
-                      Мои смены <ChevronRight size={17} />
-                    </button>
-                  </section>
+                  {!member ? (
+                    <Access d={d} open={openDirectory} />
+                  ) : (
+                    <>
+                      <section className="wallet">
+                        <div className="row">
+                          <h2>
+                            <i className="tile">
+                              <Wallet size={19} />
+                            </i>{" "}
+                            Баланс
+                          </h2>
+                          <button
+                            className="round soft"
+                            aria-label={
+                              privateMode ? "Показать сумму" : "Скрыть сумму"
+                            }
+                            aria-pressed={privateMode}
+                            onClick={() => {
+                              localStorage.setItem(
+                                "balanceVisible",
+                                privateMode ? "yes" : "no",
+                              );
+                              hide(!privateMode);
+                            }}
+                          >
+                            {privateMode ? (
+                              <EyeOff size={17} />
+                            ) : (
+                              <Eye size={17} />
+                            )}
+                          </button>
+                        </div>
+                        <h1 className="sum" key={me.available}>
+                          {privateMode ? "•••• €" : money(me.available)}
+                        </h1>
+                        <div className="row">
+                          <small>Доступно для вывода</small>
+                          <small>
+                            {privateMode
+                              ? ""
+                              : Math.min(
+                                  100,
+                                  Math.floor(me.available / 15000),
+                                ) + "%"}
+                          </small>
+                        </div>
+                        <progress
+                          aria-label="До вывода"
+                          value={privateMode ? 0 : me.available}
+                          max={1500000}
+                        />
+                        <p>
+                          {privateMode
+                            ? "Откройте баланс для вывода от 15 000 €"
+                            : me.available < 1500000
+                              ? "Накопите ещё " + money(1500000 - me.available)
+                              : "Минимум 15 000 € достигнут"}
+                        </p>
+                        {privateMode ||
+                        me.available < 1500000 ||
+                        me.available < me.balance ? (
+                          <button disabled>
+                            {!privateMode && me.balance > me.available
+                              ? "В резерве " + money(me.balance - me.available)
+                              : "Вывести в игру"}
+                          </button>
+                        ) : (
+                          form(
+                            "withdraw",
+                            "Вывести в игру",
+                            <label>
+                              Сумма в евро
+                              <input
+                                type="number"
+                                name="amount"
+                                min={15000}
+                                max={me.available / 100}
+                                defaultValue={15000}
+                                step=".01"
+                                required
+                              />
+                            </label>,
+                          )
+                        )}
+                      </section>
+                      <section className="activity">
+                        <div className="row">
+                          <h2>
+                            <i className="tile t2">
+                              <Clock3 size={19} />
+                            </i>
+                            Смены
+                          </h2>
+                          <span className="tag">
+                            {d.festive ? "Бонус ×1,5" : "8 дней"}
+                          </span>
+                        </div>
+                        <SessionSummary d={d} />
+                        <button className="soft" onClick={() => T(1)}>
+                          Мои смены <ChevronRight size={17} />
+                        </button>
+                      </section>
+                    </>
+                  )}
                   <section className="full recent">
                     <div className="row">
                       <h2>
@@ -821,10 +876,11 @@ function App() {
                     </div>
                     <Timeline d={d} money={money} preview />
                   </section>
-                  <Club {...{ d, send, busy }} />
+                  {member && <Club {...{ d, send, busy }} />}
                 </>
               )}
-              {tab === 1 && (
+              {tab === 1 && !member && <Access d={d} open={openDirectory} />}
+              {tab === 1 && member && (
                 <>
                   <section className="activity shift">
                     <h2>
@@ -849,6 +905,7 @@ function App() {
               {tab === 2 && (
                 <>
                   <Factions
+                    initialPage={directoryStart}
                     post={post}
                     {...{ d, send, busy }}
                     manage={(id) => {
@@ -868,17 +925,20 @@ function App() {
                   >
                     <section>
                       <h2>Отчёт своей фракции</h2>
-                      {me.faction
+                      {member
                         ? form(
                             "report",
                             "Отправить",
                             <>
-                              <textarea
-                                required
-                                minLength={10}
-                                name="note"
-                                placeholder="Что сделано за смену?"
-                              />
+                              <label>
+                                Выполненная работа
+                                <textarea
+                                  required
+                                  minLength={10}
+                                  name="note"
+                                  placeholder="Что сделано за смену?"
+                                />
+                              </label>
                               {input(
                                 "minutes",
                                 "Продолжительность в минутах",

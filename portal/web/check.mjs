@@ -624,6 +624,97 @@ try {
       (x) => x.seconds === 120 && x.note?.includes("Связь"),
     ),
   );
+  await sql("reset role");
+  await sql(fs.readFileSync("../sql/015_member_access.sql", "utf8"));
+  await sql(`insert into eh.users(id,roblox,nick,role,balance,faction) values
+    (301,3010,'Applicant','player',2000000,null),(302,3020,'Chief','leader',0,2),
+    (303,3030,'Other','leader',0,1),(304,null,'Unverified','player',2000000,null)`);
+  for (const role of ["anon", "authenticated"]) {
+    await sql("reset role;set role " + role);
+    await assert.rejects(
+      call(301, "withdraw", { amount: 1500000 }),
+      /permission/,
+    );
+    await assert.rejects(
+      sql("update eh.users set faction=2 where id=301"),
+      /permission/,
+    );
+    await assert.rejects(
+      sql("insert into eh.ledger(uid,amount) values(301,1)"),
+      /permission/,
+    );
+  }
+  await sql("reset role;set role service_role");
+  const report = {
+    note: "Completed patrol",
+    proof: "https://example.org/a",
+    minutes: 60,
+  };
+  const withdraw = { amount: 1500000 };
+  assert.equal((await call(301, "state")).me.member, false);
+  await assert.rejects(call(304, "apply", app));
+  await assert.rejects(call(301, "apply", { ...app, roblox: 9999 }));
+  await assert.rejects(
+    call(301, "staff", { target: 301, id: 2, note: "fake" }),
+  );
+  await assert.rejects(call(301, "withdraw", withdraw));
+  await assert.rejects(call(301, "report", report));
+  await assert.rejects(
+    call(1, "bonus", { target: 301, note: "test", amount: 100 }),
+  );
+  await call(301, "apply", { ...app, id: 2 });
+  const formId = (await call(301, "state")).applications[0].id;
+  assert(
+    (await call(302, "state")).pending.some(
+      (x) => x.id === formId && x.roblox === 3010,
+    ),
+  );
+  const accept = { id: formId, decision: "approved" };
+  await assert.rejects(call(301, "withdraw", withdraw));
+  await assert.rejects(call(303, "decide", accept));
+  await assert.rejects(
+    call(302, "decide", { id: formId, decision: "rejected" }),
+  );
+  await call(302, "decide", accept);
+  assert.equal((await call(301, "state")).me.member, true);
+  await call(301, "report", report);
+  const review = {
+    id: (await call(301, "state")).reports[0].id,
+    decision: "approved",
+    amount: 100,
+  };
+  await assert.rejects(call(301, "review", review));
+  await assert.rejects(call(303, "review", review));
+  await assert.rejects(call(302, "review", { ...review, amount: 999999999 }));
+  await call(302, "review", review);
+  await assert.rejects(call(302, "review", review));
+  assert.equal((await call(301, "state")).me.balance, 2000100);
+  await call(301, "withdraw", withdraw);
+  const payment = (await call(301, "state")).requests[0];
+  await call(1, "dismiss", { target: 301 });
+  await assert.rejects(
+    call(1, "process", { id: payment.id, decision: "approved" }),
+    /приостановлена/,
+  );
+  await call(1, "process", {
+    id: payment.id,
+    decision: "rejected",
+    note: "Dismissed",
+  });
+  assert.equal((await call(301, "state")).me.available, 2000100);
+  await sql(`reset role;
+   update eh.treasury set festive=false where id=1;
+   insert into eh.shifts(uid,faction,started,ended,checked,status,rate,automatic)
+   values(301,2,now()-interval '4 hours',now()-interval '3 hours',now()-interval '3 hours','approved',120000,true);
+   set role service_role`);
+  await call(0, "tick");
+  assert.equal((await call(301, "state")).me.balance, 2000100);
+  await call(301, "apply", { ...app, id: 2 });
+  const newId = (await call(301, "state")).applications[0].id;
+  await call(1, "decide", { id: newId, decision: "approved" });
+  await call(0, "tick");
+  await call(0, "tick");
+  assert.equal((await call(301, "state")).me.balance, 2120100);
   console.log("PASS");
 } catch (e) {
   console.error(e.stack, e.where, e.position, e.internalQuery);

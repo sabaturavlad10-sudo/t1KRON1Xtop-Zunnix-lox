@@ -1,623 +1,204 @@
-/* Twilight — glass surfaces and interaction tokens */
+/* Department design system. Buttons use opaque paints, including selected rows. */
 :root {
-  --base: #0c0d1a;
-  --txt: #faf9ff;
-  --dim: #b5b5d1;
-  --ice: #b6baff;
-  --mint: #68efd1;
-  --edge: #c9caff24;
-  --rim-top: #e4ddff38;
-  --rim-side: #c7c1ff22;
-  --shine: inset 0 1px #ffffff08, inset 0 -1px #0f0b2626;
-  --glass: linear-gradient(125deg, #272741e8, #191a30f5 72%);
-  --control: linear-gradient(120deg, #cdcaff12, #c2b9ff08);
-  --accent: linear-gradient(112deg, #6854e5, #854be0 64%, #9f47cb);
-  --chosen: linear-gradient(112deg, #7561fc54, #965eef26);
-  --shadow: 0 12px 32px #05041333;
+  --base: #101722;
+  --txt: #f2f5f9;
+  --dim: #b3c0d0;
+  --ice: #a6ceff;
+  --mint: #8edbc4;
+  --pink: #ffb5b6;
+  --edge: #344256;
+  --rim-top: #425268;
+  --rim-side: #344256;
+  --gold: #e5c992;
+  --surface: linear-gradient(145deg, #1d2939, #192332);
+  --shine: inset 0 1px #ffffff08;
+  --action: linear-gradient(#356ebf, #295aa2);
+  --secondary: linear-gradient(#32455e, #2a3b52);
+  --r: 16px;
+  --gap: 18px;
 }
 body:before {
-  background:
-    radial-gradient(ellipse at 9% 12%, #49348c66, transparent 45%),
-    radial-gradient(ellipse at 93% 20%, #284b8759, transparent 42%),
-    radial-gradient(ellipse at 63% 88%, #50215b4d, transparent 55%), var(--base);
-}
-body.plain:before {
-  background: var(--base);
+  background: linear-gradient(160deg, #162437, #101722 53%, #0e1520);
 }
 .ridge {
-  opacity: 0.085;
+  opacity: 0.055;
 }
-.lucide {
+.flurry {
+  opacity: 0.44;
+}
+.flurry i:nth-child(n + 12) {
+  display: none;
+}
+.lucide,
+nav button.on svg {
   filter: none;
 }
-.brand i,
-.tile,
-.crest {
-  box-shadow:
-    inset 0 1px #fff3,
-    0 6px 15px #07092124;
-}
-.brand i {
-  background: linear-gradient(145deg, #9c90ff, #704ae6 57%, #bd67e1);
-  color: white;
-  box-shadow:
-    inset 0 1px 2px #fffd,
-    0 4px 18px #9562ff45;
+.brand {
+  font-weight: 820;
+  letter-spacing: -0.6px;
 }
 .brand span,
 .countdown svg {
-  color: #bdabff;
+  color: var(--gold);
+}
+.brand i {
+  color: var(--gold);
+  background: #1b2f48;
+  border: 1px solid #53637a;
+  border-radius: 11px;
+  box-shadow: none;
 }
 .countdown {
-  color: #f4efff;
-  border: 1px solid var(--edge);
-  background: #100f213d;
-  border-radius: 20px;
-  padding: 8px 14px;
+  color: var(--txt);
+  font-weight: 700;
 }
-:is(
-  nav,
-  section,
-  .sheet,
-  .personal,
-  .icePass,
-  .deptNav,
-  .seg,
-  button.soft,
-  button.round,
-  .score .rankrow,
-  .deptData,
-  .iceScene,
-  .monitor,
-  .tag,
-  .tile
-) {
-  outline: none;
+header .line {
+  gap: 9px;
 }
 section,
 .sheet,
-.quick button,
-.board .score button {
-  box-shadow: var(--shine), var(--shadow);
-}
-section,
-.seg,
-.deptNav,
-.soft,
-.round,
-.pass {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-nav,
+aside,
 .personal,
-dialog .sheet {
-  background: linear-gradient(115deg, #222240fa, #151527fb);
-  box-shadow:
-    var(--shine),
-    0 8px 28px #05051866;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+nav,
+.icePass,
+.credential {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  box-shadow: 0 6px 16px #060e192e;
+  outline: none;
 }
-nav button,
-.seg button,
-.deptNav button {
-  color: var(--dim);
-  font-weight: 700;
-}
-nav button svg {
-  transition:
-    transform 0.19s ease-out,
-    color 0.19s;
-}
-nav button.on,
-.seg button[aria-pressed="true"],
-.deptNav button[aria-pressed="true"],
-.adminList button.on {
-  background: var(--chosen);
-  color: #fff;
-  border-color: #b89cff4f;
-  box-shadow:
-    inset 0 1px #fff2,
-    0 3px 12px #08072138;
-}
-nav button.on svg {
-  color: #d7c6ff;
-  filter: drop-shadow(0 1px 5px #ad82ffaa);
-  transform: scale(1.06);
-}
-.seg,
-.deptNav {
-  background: #0d0f22cc;
-  border-color: var(--edge);
-}
-button:enabled:where(
-    :not(
-      .soft,
-      .subtle,
-      .round,
-      .rankrow,
-      .danger,
-      .toggle,
-      nav *,
-      .seg *,
-      .deptNav *,
-      .adminList *,
-      .dept > button
-    )
-  ) {
-  background: var(--accent);
-  box-shadow:
-    inset 0 1px 0 #fff3,
-    0 6px 19px #632de436;
-  color: white;
-  border-color: #beadff4a;
-}
-button.soft,
-button.round,
-.adminList button:not(.on) {
-  background: var(--control);
-  color: #e8e7ff;
-  border-color: var(--edge);
-  box-shadow: var(--shine);
-}
-button.subtle {
-  color: #c3b4ff;
-}
-button:disabled {
-  background: #bbb8ee0c;
-  color: #a6a7c3;
-  border-color: #bbb4f21c;
-  opacity: 1;
-  cursor: not-allowed;
-  box-shadow: none;
-}
-button.danger {
-  background: #ff588e14;
-  border-color: #fb598b4d;
-  color: #ffadc3;
+h1,
+h2,
+h3 {
+  letter-spacing: -0.025em;
 }
 input,
 select,
 textarea {
-  background-color: #0f1123b8;
-  border-color: #bbb6ff30;
+  background: #101b2a;
   color: var(--txt);
-  transition:
-    border-color 0.16s,
-    box-shadow 0.16s;
+  border-color: #43556d;
+  border-radius: 9px;
 }
 input::placeholder,
 textarea::placeholder {
-  color: #9e9fbb;
+  color: #99aabf;
 }
-select option {
-  background: #18182e;
+input[readonly] {
+  background: #222f41;
+  color: #d4dfeb;
 }
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: #a494ff;
-  box-shadow: 0 0 0 3px #8e73ff21;
+  border-color: #91b9ed;
+  box-shadow: 0 0 0 2px #53749444;
 }
 :where(button, a, summary, input, textarea, select):focus-visible {
-  outline: 2px solid #c0adff !important;
+  outline: 2px solid #b1d6ff !important;
+  outline-offset: 3px;
 }
-.busy {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    #a48aff,
-    #6de1fc,
-    transparent
-  );
+a {
+  color: var(--ice);
 }
-/* Profile */
-.hero,
-.deptHero,
-.welcome {
-  background: #191633;
-}
-.hero .land,
-.deptHero .land {
-  background-size: auto 100%;
-  background-position: right center;
-  mask-image: linear-gradient(90deg, transparent 0%, black 27%);
-}
-.hero:before,
-.deptHero:before {
-  background:
-    radial-gradient(ellipse at 0% 40%, #7441da42, transparent 56%),
-    linear-gradient(90deg, #211b44, transparent 60%);
-}
-.hero {
-  gap: 17px;
-}
-.identity {
-  max-width: 100%;
-}
-.identity h1 {
-  letter-spacing: -0.043em;
-  font-weight: 840;
-}
-.identity h1 svg {
-  color: #191535;
-  fill: #78defe;
-  stroke-width: 2;
-}
-.identity .face {
-  border-color: #ece1ff;
-  border-width: 2px;
+/* One contract for every action, also for modal buttons and ranking. */
+body button {
+  --paint: var(--action);
+  --ink: #fff;
+  --line: #497ab9;
+  background: var(--paint) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px;
+  font-weight: 730;
   box-shadow:
-    0 0 0 4px #8067ed,
-    0 0 0 9px #9776ff24,
-    0 8px 30px #04021869;
+    inset 0 1px #ffffff17,
+    0 2px 0 #070e19,
+    0 3px 6px #070e191c !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition:
+    transform 0.14s,
+    filter 0.14s,
+    box-shadow 0.14s;
+  outline: none;
 }
-.face {
-  background: linear-gradient(145deg, #604e97, #282451);
-  color: #eee8ff;
+body button:is(.soft, .subtle, .round, .rankrow, .toggle, .pass),
+.quick button,
+.adminList button {
+  --paint: var(--secondary);
+  --line: #445871;
+  --ink: #ecf2fa;
 }
-.roleLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  letter-spacing: 1.3px;
-  text-transform: uppercase;
-  font-size: 10px;
-  color: #e3caff;
-}
-.unit {
-  font-size: 13px;
-  font-weight: 650;
-  color: #fff;
-}
-button.pass {
-  border-radius: 100px;
-  background: #a49cef1e;
-  backdrop-filter: blur(10px);
-  border-color: #d6cdff47;
-}
-.wallet,
-.icePass {
-  background:
-    radial-gradient(ellipse at 100% 0%, #884ce551, transparent 66%),
-    linear-gradient(128deg, #302657f7, #1b1933 80%);
-  border-top-color: #bd9eff57;
-}
-.wallet {
-  overflow: hidden;
-  isolation: isolate;
-}
-.walletArt {
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-  right: 17%;
-  top: 20%;
-  width: 112px;
-  aspect-ratio: 1.58;
-  border-radius: 13px;
-  transform: rotate(-18deg) skewX(8deg);
-  background: linear-gradient(133deg, #ac98ffad, #6d4cdf99 54%, #ed96ff94);
-  border: 1px solid #e8cbff99;
-  box-shadow:
-    inset 0 1px #fff6,
-    0 3px #493798,
-    0 13px 22px #08071540;
-  color: #eee6ff;
-  display: flex;
-  justify-content: end;
-  align-items: start;
-  padding: 9px;
-}
-.walletArt:before {
-  content: "";
-  position: absolute;
-  inset: -13px -4px 12px 12px;
-  transform: rotate(12deg) translate(12px, -3px);
-  border-radius: inherit;
-  background: linear-gradient(138deg, #6aeaf236, #7742ec2b);
-  border: 1px solid #8dacff60;
-  z-index: -2;
-}
-.walletArt:after {
-  content: "";
-  position: absolute;
-  inset: auto auto 13px 12px;
-  width: 20px;
-  height: 14px;
-  border-radius: 4px;
-  background: linear-gradient(145deg, #fff3cb, #ffa8eb);
-}
-.wallet .sum {
-  font-weight: 820;
-  text-shadow: 0 2px 6px #181433;
-}
-.wallet p,
-.leaders p,
-.activity p,
-.heads,
-.dept details,
-.event small {
-  color: #c3c0d9;
-}
-progress,
-progress::-webkit-progress-bar {
-  background: #0d0d20;
-}
-progress::-webkit-progress-value {
-  background: linear-gradient(90deg, #8c6aff, #ee99eb);
-}
-progress::-moz-progress-bar {
-  background: linear-gradient(90deg, #8c6aff, #ee99eb);
-}
-.activity {
-  background:
-    radial-gradient(ellipse at 100% 0, #257da23d, transparent 65%), var(--glass);
-}
-.metrics b {
-  font-weight: 800;
-  letter-spacing: -0.035em;
-}
-.metrics > div:last-child b {
-  color: #6eebdb;
-}
-.activity .tag {
-  background: #6ee6ff0e;
-  color: #a6eeff;
-  border: 1px solid #75e3ff30;
-}
-.monitor {
-  border: 1px solid #edcd8c21;
-}
-.monitor.online {
-  border-color: #66edce30;
-}
-.activity > button.soft {
-  background: linear-gradient(114deg, #66cbff1c, #85adff12);
-  border-color: #94dcff30;
-  color: #c7eeff;
-}
-.tile,
-.t3,
-.t4 {
-  color: #cdb4ff;
-  background: #996bff25;
-  border-color: #c49dff3a;
-}
-.tile.t1,
-.quick button:nth-child(3) > svg:first-child {
-  color: #7eeed5;
-  background: #44eabc16;
-}
-.tile.t2,
-.quick button:nth-child(2) > svg:first-child {
-  color: #8edfff;
-  background: #4dcfff19;
-}
-.session {
-  border-radius: 16px;
-  border: 1px solid var(--edge);
-  background: #14152888;
-  padding: 15px;
-  margin-top: 12px;
-}
-.day {
-  color: #bfb1ff;
-}
-.event {
-  border-color: var(--edge);
-}
-/* Departments, podium and management */
-.dept {
-  background:
-    radial-gradient(
-      ellipse at 55% 0,
-      color-mix(in srgb, var(--tint) 17%, transparent),
-      transparent 57%
-    ),
-    var(--glass);
-}
-.dept.current {
-  border-color: #7be4cd85;
-}
-.deptData,
-.ownerStep,
-details {
-  background: #100f233f;
-}
-.deptData div {
-  color: var(--dim);
-}
-.deptName .crest {
-  background: color-mix(in srgb, currentColor 11%, transparent);
-}
-.iceScene span {
-  border: 1px solid #ffffff22;
-  background: #15162cc9;
-}
-.board .score:is(.place1, .place2, .place3) button {
-  background:
-    radial-gradient(
-      ellipse at top,
-      color-mix(in srgb, var(--medal) 26%, transparent),
-      transparent 79%
-    ),
-    linear-gradient(155deg, #292644, #18172d);
-  border-color: color-mix(in srgb, var(--medal) 42%, transparent);
-  box-shadow:
-    inset 0 2px color-mix(in srgb, var(--medal) 22%, transparent),
-    var(--shadow);
-}
-.board .score:is(.place1, .place2, .place3) .face {
-  box-shadow:
-    0 0 0 4px #ffffff11,
-    0 0 22px color-mix(in srgb, var(--medal) 24%, transparent);
-}
-.board .score:is(.place1, .place2, .place3) .place svg {
-  fill: color-mix(in srgb, var(--medal) 30%, transparent);
-}
-.personal {
-  background: linear-gradient(115deg, #43336afc, #242140fc);
-  border-color: #be99ff75;
-}
-.quick button.soft {
-  background: var(--glass);
-}
-.quick button > svg:first-child {
-  color: #c69aff;
-  background: #936bff20;
-  width: 34px;
-  height: 34px;
-  padding: 7px;
+body button.round {
   border-radius: 11px;
 }
-.quick button:nth-child(4) > svg:first-child {
-  color: #ffbf91;
-  background: #ff985721;
+body button.subtle {
+  --paint: #23344b;
+  --line: #354966;
+  --ink: #c1ddff;
+}
+body button.danger {
+  --paint: linear-gradient(#763641, #652f39);
+  --ink: #fff3f4;
+  --line: #954d59;
+}
+body button:disabled {
+  --paint: #263141;
+  --line: #344153;
+  --ink: #a2afbf;
+  opacity: 1;
+  cursor: not-allowed;
+  box-shadow: none !important;
+}
+nav,
+.deptNav,
+.seg {
+  background: #141f2e;
+  border-color: #354458;
+  border-radius: 13px;
+  padding: 5px;
+}
+body :is(nav, .seg, .deptNav) button {
+  --paint: #141f2e;
+  --line: #141f2e;
+  --ink: #b6c4d6;
+  box-shadow: none !important;
+  border-radius: 8px;
+}
+body
+  :is(nav, .adminList, .seg, .deptNav)
+  button:is(.on, [aria-pressed="true"]) {
+  --paint: #284975;
+  --line: #385e8e;
+  --ink: white;
+  box-shadow: inset 0 -2px #9dc6f6 !important;
+}
+nav button.on svg {
+  color: #c6e0ff;
 }
 @media (hover: hover) {
-  button.soft:enabled:hover,
-  .board .rankrow:hover,
-  .adminList button:hover {
-    border-color: #c2b5ff5c;
-    box-shadow:
-      var(--shine),
-      0 6px 14px #0001;
-    outline: none;
-  }
-  nav button:hover svg {
-    transform: translateY(-2px);
+  body button:enabled:hover {
+    filter: brightness(1.12);
+    transform: translateY(-1px);
   }
 }
-@media (max-width: 810px) {
-  nav {
-    border-radius: 23px;
-    padding: 5px 4px;
-  }
-  nav button {
-    gap: 5px;
-    border-radius: 17px;
-  }
-  nav button svg {
-    width: 21px;
-    height: 21px;
-  }
-  .identity {
-    gap: 16px;
-  }
-  .hero .land,
-  .deptHero .land {
-    background-size: auto 100%;
-    background-position: 78% center;
-  }
-  .hero:before,
-  .deptHero:before {
-    background:
-      linear-gradient(90deg, #1d173afa 0%, #221946bf 42%, transparent 84%),
-      linear-gradient(0deg, #17132e70, transparent 52%);
-  }
-  .walletArt {
-    width: 92px;
-    right: 20%;
-    top: 22%;
-  }
-  .quick button > svg:first-child {
-    width: 28px;
-    height: 28px;
-    padding: 5px;
-  }
-  .hero {
-    min-height: 178px;
-  }
-}
-@media (max-width: 590px) {
-  .countdown {
-    border: none;
-    background: none;
-    padding: 0;
-  }
-  .hero .land,
-  .deptHero .land {
-    background-position: 76% center;
-  }
-  .walletArt {
-    width: 76px;
-    right: 21%;
-    top: 24%;
-    border-radius: 9px;
-    padding: 5px;
-  }
-  .walletArt svg {
-    width: 19px;
-    height: 19px;
-  }
-  .walletArt:after {
-    width: 14px;
-    height: 10px;
-    bottom: 8px;
-    left: 8px;
-  }
-  .roleLabel {
-    font-size: 9px;
-  }
-  .hero .pass {
-    min-height: 41px;
-  }
-}
-@media (max-width: 365px) {
-  .quick button > svg:first-child {
-    background: none !important;
-    padding: 0;
-    width: 17px;
-    height: 17px;
-  }
-  .walletArt {
-    right: 19%;
-    width: 61px;
-    top: 27%;
-  }
-  .roleLabel {
-    letter-spacing: 0.7px;
-  }
-}
-@media (prefers-reduced-motion: reduce), (update: slow) {
-  nav,
-  .personal,
-  dialog .sheet,
-  button.pass {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
-.identity .face {
-  flex-shrink: 0;
-}
-.identity h1,
-.unit {
-  overflow-wrap: anywhere;
-}
-.welcome .land {
-  mask-image: none;
-}
-.welcome:before {
-  background: linear-gradient(180deg, transparent 95px, #18162d 223px);
-}
-.dept > button:not(.soft) {
-  color: #141126;
-  border-color: transparent;
+body button:enabled:active {
+  transform: translateY(1px) scale(0.988);
+  filter: brightness(0.93);
+  box-shadow: inset 0 2px 3px #0003 !important;
 }
 main[aria-busy="true"] form button:disabled {
   cursor: progress;
-  color: #ddd7ff;
-  background: #64519c73;
+  --paint: #30466a;
+  --ink: #f2f5f9;
 }
 main[aria-busy="true"] form button:disabled:after {
   content: "";
   width: 13px;
   height: 13px;
   flex-shrink: 0;
-  border: 2px solid #ffffff50;
+  border: 2px solid #718aab;
   border-top-color: white;
   border-radius: 100%;
   animation: waiting 0.85s linear infinite;
@@ -627,41 +208,418 @@ main[aria-busy="true"] form button:disabled:after {
     transform: rotate(360deg);
   }
 }
-@media (min-width: 811px) and (max-width: 980px) {
-  .walletArt {
-    width: 93px;
-    right: 19%;
-    top: 24%;
-  }
+.busy {
+  background: #a7caf7;
+}
+.loading section div {
+  background: #344258;
+}
+dialog::backdrop {
+  background: #050a14bd;
+}
+dialog .sheet {
+  background: #192332;
+}
+.toggle[aria-checked="true"] i {
+  background: #3e78be;
+}
+/* Dossier */
+.hero,
+.deptHero,
+.welcome {
+  background: #17293e;
+  border-color: #3a506b;
+}
+.hero .land,
+.deptHero .land {
+  background-size: auto 100%;
+  background-position: right center;
+  mask-image: none;
+}
+.hero:before,
+.deptHero:before {
+  background: linear-gradient(
+    90deg,
+    #17293e 12%,
+    #17293ee8 31%,
+    transparent 61%
+  );
+}
+.welcome:before {
+  background: linear-gradient(180deg, transparent 90px, #17293e 219px);
+}
+.welcome > a {
+  background: #2c4360;
+  border-radius: 10px;
+}
+.hero {
+  gap: 18px;
+  min-height: 204px;
+}
+.identity {
+  max-width: 100%;
+}
+.face {
+  background: #2a405d;
+  color: #dfeafa;
+  border-color: #49617e;
+}
+.identity .face {
+  border-radius: 16px;
+  border: 2px solid #8098b1;
+  box-shadow: 0 3px 8px #08172740;
+}
+.identity h1 {
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+.identity h1 svg {
+  color: #182d44;
+  fill: #9ac9ff;
+  stroke-width: 2;
+}
+.roleLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--gold);
+  font-size: 10px;
+  letter-spacing: 1.55px;
+  text-transform: uppercase;
+}
+.unit {
+  color: #d8e6f4;
+  font-weight: 650;
+}
+.unit .crest {
+  border: none;
+}
+.wallet,
+.activity,
+.icePass {
+  background: var(--surface);
+}
+.wallet .sum,
+.metrics b {
+  letter-spacing: -0.035em;
+}
+.wallet .sum {
+  font-size: clamp(30px, 3.8vw, 42px);
+}
+.wallet p,
+.event small,
+.dept details,
+.heads {
+  color: var(--dim);
+}
+.tile,
+.crest {
+  background: #283e59;
+  color: #abcdf6;
+  border: 1px solid #3a526e;
+  box-shadow: none;
+  border-radius: 10px;
+}
+.tile.t1 {
+  background: #203d40;
+  color: var(--mint);
+  border-color: #37565a;
+}
+.tile.t2 {
+  background: #393728;
+  color: var(--gold);
+  border-color: #504936;
+}
+.metrics > div:last-child b {
+  color: #b4d6fb;
+}
+progress,
+progress::-webkit-progress-bar {
+  background: #0e1929;
+}
+progress::-webkit-progress-value {
+  background: #7dadda;
+}
+progress::-moz-progress-bar {
+  background: #7dadda;
+}
+.monitor,
+.tag,
+.record {
+  background: #2a394c;
+  color: #c4d5e9;
+  border-radius: 7px;
+  border: 1px solid #3e5068;
+}
+.tag,
+.record {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  line-height: 1.45;
+  font-size: 12px;
+  font-weight: 700;
+}
+.monitor.paused,
+.record.pending,
+.reason,
+.limitHint {
+  background: #3b3225;
+  color: #f6d69d;
+  border-color: #594933;
+}
+.monitor.online,
+.record.approved,
+.record.paid {
+  background: #1b3938;
+  color: #9be2ca;
+  border-color: #325250;
+}
+.record.rejected {
+  background: #442b35;
+  color: #ffc1c8;
+  border-color: #65404b;
+}
+.dot {
+  box-shadow: none;
+}
+.session,
+.steps,
+.reason,
+.limitHint {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 14px;
+  margin-top: 12px;
+}
+.session,
+.steps {
+  background: #141f2e;
+}
+.limitHint,
+.sessionNote {
+  display: block;
+  line-height: 1.5;
+  margin-top: 8px;
+}
+.access > .row {
+  flex-wrap: wrap;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 15px;
+  margin-top: 18px;
+  color: var(--dim);
+  font-size: 14px;
+}
+.steps span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.steps .complete {
+  color: var(--mint);
+}
+.access > button {
+  width: fit-content;
+  padding-inline: 22px;
+}
+.day {
+  color: #accaf3;
+}
+.event {
+  border-color: #304053;
+}
+.credential {
+  border-radius: 12px;
+}
+/* Registry */
+.dept {
+  background: #192433;
+  padding: 19px;
+  border-color: var(--edge);
+  gap: 14px;
+}
+.dept.current {
+  border-color: #738baa;
+}
+.bureau {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 18px;
+  margin: -19px -19px 0;
+  border-radius: 15px 15px 0 0;
+  border-bottom: 1px solid var(--edge);
+  background:
+    repeating-linear-gradient(123deg, transparent 0 9px, #adc8ff08 9px 10px),
+    linear-gradient(
+      112deg,
+      color-mix(in srgb, var(--tint) 14%, #172436),
+      #172336
+    );
+}
+.bureau .crest {
+  height: 61px;
+  width: 54px;
+  clip-path: polygon(
+    50% 0,
+    98% 14%,
+    94% 67%,
+    78% 85%,
+    50% 100%,
+    22% 85%,
+    6% 67%,
+    2% 14%
+  );
+  border: none;
+  position: relative;
+  isolation: isolate;
+  background: currentColor;
+}
+.bureau .crest:before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  clip-path: inherit;
+  background: #18283d;
+  z-index: -1;
+}
+.bureau .crest svg {
+  width: 29px;
+  height: 29px;
+}
+.bureau h2 {
+  margin: 4px 0 0;
+  font-size: 21px;
+}
+.bureau small,
+.deptHero > div > small {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  font-weight: 750;
+  color: #c2d0e0;
+}
+.deptName {
+  min-height: 22px;
+}
+.deptData,
+details,
+.ownerStep {
+  background: #121c2a;
+  border-radius: 9px;
+}
+.deptData div {
+  color: var(--dim);
+}
+.dept .deptData div:last-child b {
+  color: var(--mint);
+}
+body .board button.rankrow,
+body .quick button.soft,
+body .adminList button.soft:not(.on) {
+  --paint: #1d293a;
+  --line: #34445b;
+  --ink: var(--txt);
+  border-radius: 12px;
+}
+body .board :is(.place1, .place2, .place3) button.rankrow {
+  --paint: linear-gradient(
+    color-mix(in srgb, var(--medal) 12%, #1b2737),
+    #1b2737
+  );
+  --line: color-mix(in srgb, var(--medal) 51%, #172333);
+}
+.board .score:is(.place1, .place2, .place3) .face {
+  box-shadow: none;
+}
+.personal {
+  border: none;
+  background: #284364;
+}
+body .personal button {
+  --paint: #284364;
+  --line: #7092b9;
+}
+.quick button > svg:first-child {
+  color: #adcdf6;
+}
+.chart .bar i {
+  background: #759cd0;
 }
 @media (max-width: 810px) {
+  nav {
+    padding: 5px 3px;
+    border-radius: 16px;
+  }
+  nav button {
+    gap: 5px;
+  }
+  .hero {
+    min-height: 178px;
+  }
   .hero .land,
   .deptHero .land {
-    mask-image: none;
+    background-position: 76% center;
+  }
+  .hero:before,
+  .deptHero:before {
+    background: linear-gradient(90deg, #17293efc, #17293ed9 45%, #17293e24 94%);
+  }
+  .steps {
+    grid-template-columns: 1fr;
+  }
+  .access > button {
+    width: 100%;
+  }
+  .flurry i:nth-child(n + 7) {
+    display: none;
   }
 }
 @media (max-width: 590px) {
-  .hero .identity {
-    max-width: 94%;
+  .hero .pass {
+    min-height: 42px;
   }
   .identity h1 {
     font-size: clamp(20px, 5.9vw, 25px);
   }
-}
-
-@media (max-width: 590px) {
-  .hero.longNick:before {
-    background: linear-gradient(90deg, #181431f2, #211941bf 73%, #21194145);
-  }
-  .hero.longNick .identity h1 {
+  .longNick .identity h1 {
     font-size: clamp(18px, 4.6vw, 23px);
   }
+  .longNick:before {
+    background: #17293ebb;
+  }
+  .roleLabel {
+    font-size: 9px;
+  }
+  .deptHero .line {
+    font-size: 12px;
+  }
+  .bureau h2 {
+    font-size: 18px;
+  }
+  .record {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce), (update: slow) {
+  body button:enabled:is(:active, :hover) {
+    transform: none;
+  }
 }
 
-.activity .limitHint,
-.session .sessionNote {
-  display: block;
-  margin-block: 8px;
-  line-height: 1.55;
-  color: #f5d399;
+body button.subtle {
+  padding-inline: 10px;
+}
+.verificationInfo {
+  padding: 10px 12px;
+  background: #102239;
+  border-left: 3px solid var(--gold);
+  font-size: 14px;
+}
+@media (max-width: 365px) {
+  .recent .row {
+    flex-wrap: wrap;
+  }
 }

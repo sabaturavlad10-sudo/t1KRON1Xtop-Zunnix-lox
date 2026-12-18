@@ -142,6 +142,23 @@ class Security(IsolatedAsyncioTestCase):
                 )
             rpc.assert_awaited_once_with(4, "link_check", {"id": 12})
 
+    async def test_upload_requires_membership_before_reading_body(self):
+        from main import upload
+
+        req = AsyncMock()
+        with (
+            patch("main.identity", AsyncMock(return_value=301)),
+            patch("main.limit", AsyncMock()),
+            patch(
+                "main.rpc",
+                AsyncMock(return_value={"me": {"roblox": 3010, "member": False}}),
+            ),
+        ):
+            with self.assertRaises(HTTPException) as result:
+                await upload(req)
+            self.assertEqual(result.exception.status_code, 403)
+            req.body.assert_not_awaited()
+
     async def test_unconfirmed_proof(self):
         from main import api, Input
         from uuid import uuid4

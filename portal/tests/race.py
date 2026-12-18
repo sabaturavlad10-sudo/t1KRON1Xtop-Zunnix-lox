@@ -18,7 +18,9 @@ with TemporaryDirectory() as folder:
         db.execute("create table storage.objects(bucket_id text)")
         for migration in sorted(Path("sql").glob("*.sql"))[1:]:
             db.execute(migration.read_text())
-        db.execute("insert into eh.users(id,roblox,balance) values(1,1,50000000)")
+        db.execute(
+            "insert into eh.users(id,roblox,balance,faction) values(1,1,50000000,1)"
+        )
         gate = Barrier(16)
 
         def request(_):

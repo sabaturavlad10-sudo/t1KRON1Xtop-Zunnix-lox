@@ -487,8 +487,8 @@ async def credential(token: UUID, req: Request):
 async def upload(req: Request):
     uid = await identity(req)
     await limit(f"uploads:{uid}", 10, 600)
-    if not (await rpc(uid, "state")).get("me"):
-        raise HTTPException(403)
+    if not ((await rpc(uid, "state")).get("me") or {}).get("member"):
+        raise HTTPException(403, "Загрузка доступна после зачисления во фракцию")
     if upload_slots.locked():
         raise HTTPException(429, "Повторите загрузку позже")
     async with upload_slots:

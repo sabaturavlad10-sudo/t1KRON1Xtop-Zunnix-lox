@@ -61,7 +61,16 @@ export function Forms({ d, send, busy }) {
             {a.first_day
               ? a.first_day + " — " + a.last_day
               : a.created && stamp(a.created)}{" "}
-            · {status[a.status]}
+            <span className={"record " + a.status}>
+              {
+                {
+                  pending: "На рассмотрении",
+                  approved: "Одобрена",
+                  rejected: "Отклонена",
+                  cancelled: "Отозвана",
+                }[a.status]
+              }
+            </span>
           </small>
           {a.reply}
           {a.status === "pending" && (
@@ -133,6 +142,15 @@ export function Review({ d, send, busy }) {
             {a.nick} · {kind(a)}
             {a.origin && " из " + faction(d, a.origin)?.name}
           </h2>
+          {a.roblox && (
+            <a
+              href={"https://www.roblox.com/users/" + a.roblox + "/profile"}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Roblox ID · {a.roblox} ↗
+            </a>
+          )}
           {a.kind === "join" ? (
             <>
               <p>

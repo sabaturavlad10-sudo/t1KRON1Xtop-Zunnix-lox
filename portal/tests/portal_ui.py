@@ -13,6 +13,7 @@ with sync_playwright() as pw:
     me = dict(
         id=12345,
         nick="Officer",
+        member=True,
         role="owner",
         available=1750000,
         balance=1750000,
@@ -188,6 +189,12 @@ with sync_playwright() as pw:
             nav.nth(i).click()
             p.wait_for_timeout(240)
             check(i)
+            assert p.evaluate("""[...document.querySelectorAll('button')].every(b=>{
+                const s=getComputedStyle(b);
+                return s.backdropFilter==='none' && (s.backgroundImage!=='none' || !s.backgroundColor.startsWith('rgba('))
+            })"""), (w, i, "unexpected transparent control")
+            if os.getenv("UI_SHOTS"):
+                p.screenshot(path=f"/tmp/tab{w}-{i}.png")
             if i == 0:
                 p.locator(".pass").click()
                 p.locator("dialog").wait_for()
@@ -324,9 +331,15 @@ with sync_playwright() as pw:
     nav.nth(5).click()
     panel("Автоучёт")
     assert not p.locator(".ownerStep").count()
-    me.update(faction=None, role="player")
+    me.update(faction=None, role="player", member=False)
+    d.update(applications=[])
     p.reload()
-    nav.nth(2).click()
+    p.get_by_text("Доступ сотрудника").wait_for()
+    assert not p.get_by_text("Вывести в игру").count()
+    click("Выбрать фракцию")
+    click("Отчёты")
+    assert not p.locator("[name=minutes]").count()
+    click("Выбрать фракцию")
     click("Подать заявку")
     p.locator("[name=age]").fill("18")
     p.locator("[name=contact]").fill("@username")
@@ -335,6 +348,16 @@ with sync_playwright() as pw:
     click("Отправить анкету")
     p.get_by_text("Готово", exact=True).wait_for()
     assert calls[-1][0] == "api/apply"
+    d.update(applications=[dict(kind="join", status="pending", faction=2, id=5)])
+    p.reload()
+    click("Открыть заявку")
+    p.get_by_text("Отозвать заявку").wait_for()
+    d["applications"][0].update(status="rejected", reply="Дополните анкету")
+    p.reload()
+    p.get_by_text("Причина отказа · Дополните анкету").wait_for()
+    me.update(member=True, faction=2)
+    d["applications"][0].update(status="approved")
+    p.reload()
     nav.first.click()
     expired = True
     click("Вывести в игру")

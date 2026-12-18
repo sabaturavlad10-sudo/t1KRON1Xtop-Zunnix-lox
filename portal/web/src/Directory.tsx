@@ -1,3 +1,4 @@
+import { Access } from "./Access";
 import { People } from "./Tracker";
 import { ask } from "./Glass";
 import { useEffect, useState } from "react";
@@ -113,8 +114,16 @@ export function Appoint({ f, d, send, busy }) {
     </>
   );
 }
-export function Factions({ post, d, send, busy, children, manage }) {
-  const [page, setPage] = useState(0),
+export function Factions({
+  initialPage = 0,
+  post,
+  d,
+  send,
+  busy,
+  children,
+  manage,
+}) {
+  const [page, setPage] = useState(initialPage),
     [scope, setScope] = useState("all"),
     [search, filter] = useState(""),
     [selected, select] = useState(0);
@@ -191,6 +200,7 @@ export function Factions({ post, d, send, busy, children, manage }) {
           <label>
             Подтверждённый ник Roblox
             <input readOnly value={me.nick} />
+            <small>Roblox ID · {me.roblox} · из подтверждённого профиля</small>
           </label>
           <label>
             Возраст в годах
@@ -275,7 +285,11 @@ export function Factions({ post, d, send, busy, children, manage }) {
       ) : page === 1 ? (
         <Forms {...{ d, send, busy }} />
       ) : page === 2 ? (
-        children
+        d.me.member ? (
+          children
+        ) : (
+          <Access d={d} open={change} />
+        )
       ) : (
         <>
           {!!d.pending?.length &&
@@ -335,21 +349,15 @@ export function Factions({ post, d, send, busy, children, manage }) {
                   className={"dept" + (own ? " current" : "")}
                   style={{ "--tint": tint[f.id] || tint[0] } as any}
                 >
-                  <div className="iceScene">
-                    {f.id <= 7 && (
-                      <img
-                        alt=""
-                        loading="lazy"
-                        src={"/art/w" + f.id + ".webp"}
-                        onError={(e) => (e.currentTarget.hidden = true)}
-                      />
-                    )}
-                    <span>CH / 0{f.id}</span>
-                  </div>
-                  <div className="deptName">
+                  <div className="bureau">
                     <Crest id={f.id} />
                     <div>
+                      <small>ВЕДОМСТВО · {String(f.id).padStart(2, "0")}</small>
                       <h2>{f.name}</h2>
+                    </div>
+                  </div>
+                  <div className="deptName">
+                    <div>
                       <small>{mission[f.name] || "Городская служба"}</small>
                     </div>
                   </div>
