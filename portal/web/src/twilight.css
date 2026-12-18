@@ -1,0 +1,659 @@
+/* Twilight — glass surfaces and interaction tokens */
+:root {
+  --base: #0c0d1a;
+  --txt: #faf9ff;
+  --dim: #b5b5d1;
+  --ice: #b6baff;
+  --mint: #68efd1;
+  --edge: #c9caff24;
+  --rim-top: #e4ddff38;
+  --rim-side: #c7c1ff22;
+  --shine: inset 0 1px #ffffff08, inset 0 -1px #0f0b2626;
+  --glass: linear-gradient(125deg, #272741e8, #191a30f5 72%);
+  --control: linear-gradient(120deg, #cdcaff12, #c2b9ff08);
+  --accent: linear-gradient(112deg, #6854e5, #854be0 64%, #9f47cb);
+  --chosen: linear-gradient(112deg, #7561fc54, #965eef26);
+  --shadow: 0 12px 32px #05041333;
+}
+body:before {
+  background:
+    radial-gradient(ellipse at 9% 12%, #49348c66, transparent 45%),
+    radial-gradient(ellipse at 93% 20%, #284b8759, transparent 42%),
+    radial-gradient(ellipse at 63% 88%, #50215b4d, transparent 55%), var(--base);
+}
+body.plain:before {
+  background: var(--base);
+}
+.ridge {
+  opacity: 0.085;
+}
+.lucide {
+  filter: none;
+}
+.brand i,
+.tile,
+.crest {
+  box-shadow:
+    inset 0 1px #fff3,
+    0 6px 15px #07092124;
+}
+.brand i {
+  background: linear-gradient(145deg, #9c90ff, #704ae6 57%, #bd67e1);
+  color: white;
+  box-shadow:
+    inset 0 1px 2px #fffd,
+    0 4px 18px #9562ff45;
+}
+.brand span,
+.countdown svg {
+  color: #bdabff;
+}
+.countdown {
+  color: #f4efff;
+  border: 1px solid var(--edge);
+  background: #100f213d;
+  border-radius: 20px;
+  padding: 8px 14px;
+}
+:is(
+  nav,
+  section,
+  .sheet,
+  .personal,
+  .icePass,
+  .deptNav,
+  .seg,
+  button.soft,
+  button.round,
+  .score .rankrow,
+  .deptData,
+  .iceScene,
+  .monitor,
+  .tag,
+  .tile
+) {
+  outline: none;
+}
+section,
+.sheet,
+.quick button,
+.board .score button {
+  box-shadow: var(--shine), var(--shadow);
+}
+section,
+.seg,
+.deptNav,
+.soft,
+.round,
+.pass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+nav,
+.personal,
+dialog .sheet {
+  background: linear-gradient(115deg, #222240fa, #151527fb);
+  box-shadow:
+    var(--shine),
+    0 8px 28px #05051866;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+nav button,
+.seg button,
+.deptNav button {
+  color: var(--dim);
+  font-weight: 700;
+}
+nav button svg {
+  transition:
+    transform 0.19s ease-out,
+    color 0.19s;
+}
+nav button.on,
+.seg button[aria-pressed="true"],
+.deptNav button[aria-pressed="true"],
+.adminList button.on {
+  background: var(--chosen);
+  color: #fff;
+  border-color: #b89cff4f;
+  box-shadow:
+    inset 0 1px #fff2,
+    0 3px 12px #08072138;
+}
+nav button.on svg {
+  color: #d7c6ff;
+  filter: drop-shadow(0 1px 5px #ad82ffaa);
+  transform: scale(1.06);
+}
+.seg,
+.deptNav {
+  background: #0d0f22cc;
+  border-color: var(--edge);
+}
+button:enabled:where(
+    :not(
+      .soft,
+      .subtle,
+      .round,
+      .rankrow,
+      .danger,
+      .toggle,
+      nav *,
+      .seg *,
+      .deptNav *,
+      .adminList *,
+      .dept > button
+    )
+  ) {
+  background: var(--accent);
+  box-shadow:
+    inset 0 1px 0 #fff3,
+    0 6px 19px #632de436;
+  color: white;
+  border-color: #beadff4a;
+}
+button.soft,
+button.round,
+.adminList button:not(.on) {
+  background: var(--control);
+  color: #e8e7ff;
+  border-color: var(--edge);
+  box-shadow: var(--shine);
+}
+button.subtle {
+  color: #c3b4ff;
+}
+button:disabled {
+  background: #bbb8ee0c;
+  color: #a6a7c3;
+  border-color: #bbb4f21c;
+  opacity: 1;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+button.danger {
+  background: #ff588e14;
+  border-color: #fb598b4d;
+  color: #ffadc3;
+}
+input,
+select,
+textarea {
+  background-color: #0f1123b8;
+  border-color: #bbb6ff30;
+  color: var(--txt);
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+input::placeholder,
+textarea::placeholder {
+  color: #9e9fbb;
+}
+select option {
+  background: #18182e;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #a494ff;
+  box-shadow: 0 0 0 3px #8e73ff21;
+}
+:where(button, a, summary, input, textarea, select):focus-visible {
+  outline: 2px solid #c0adff !important;
+}
+.busy {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #a48aff,
+    #6de1fc,
+    transparent
+  );
+}
+/* Profile */
+.hero,
+.deptHero,
+.welcome {
+  background: #191633;
+}
+.hero .land,
+.deptHero .land {
+  background-size: auto 100%;
+  background-position: right center;
+  mask-image: linear-gradient(90deg, transparent 0%, black 27%);
+}
+.hero:before,
+.deptHero:before {
+  background:
+    radial-gradient(ellipse at 0% 40%, #7441da42, transparent 56%),
+    linear-gradient(90deg, #211b44, transparent 60%);
+}
+.hero {
+  gap: 17px;
+}
+.identity {
+  max-width: 100%;
+}
+.identity h1 {
+  letter-spacing: -0.043em;
+  font-weight: 840;
+}
+.identity h1 svg {
+  color: #191535;
+  fill: #78defe;
+  stroke-width: 2;
+}
+.identity .face {
+  border-color: #ece1ff;
+  border-width: 2px;
+  box-shadow:
+    0 0 0 4px #8067ed,
+    0 0 0 9px #9776ff24,
+    0 8px 30px #04021869;
+}
+.face {
+  background: linear-gradient(145deg, #604e97, #282451);
+  color: #eee8ff;
+}
+.roleLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  font-size: 10px;
+  color: #e3caff;
+}
+.unit {
+  font-size: 13px;
+  font-weight: 650;
+  color: #fff;
+}
+button.pass {
+  border-radius: 100px;
+  background: #a49cef1e;
+  backdrop-filter: blur(10px);
+  border-color: #d6cdff47;
+}
+.wallet,
+.icePass {
+  background:
+    radial-gradient(ellipse at 100% 0%, #884ce551, transparent 66%),
+    linear-gradient(128deg, #302657f7, #1b1933 80%);
+  border-top-color: #bd9eff57;
+}
+.wallet {
+  overflow: hidden;
+  isolation: isolate;
+}
+.walletArt {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  right: 17%;
+  top: 20%;
+  width: 112px;
+  aspect-ratio: 1.58;
+  border-radius: 13px;
+  transform: rotate(-18deg) skewX(8deg);
+  background: linear-gradient(133deg, #ac98ffad, #6d4cdf99 54%, #ed96ff94);
+  border: 1px solid #e8cbff99;
+  box-shadow:
+    inset 0 1px #fff6,
+    0 3px #493798,
+    0 13px 22px #08071540;
+  color: #eee6ff;
+  display: flex;
+  justify-content: end;
+  align-items: start;
+  padding: 9px;
+}
+.walletArt:before {
+  content: "";
+  position: absolute;
+  inset: -13px -4px 12px 12px;
+  transform: rotate(12deg) translate(12px, -3px);
+  border-radius: inherit;
+  background: linear-gradient(138deg, #6aeaf236, #7742ec2b);
+  border: 1px solid #8dacff60;
+  z-index: -2;
+}
+.walletArt:after {
+  content: "";
+  position: absolute;
+  inset: auto auto 13px 12px;
+  width: 20px;
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(145deg, #fff3cb, #ffa8eb);
+}
+.wallet .sum {
+  font-weight: 820;
+  text-shadow: 0 2px 6px #181433;
+}
+.wallet p,
+.leaders p,
+.activity p,
+.heads,
+.dept details,
+.event small {
+  color: #c3c0d9;
+}
+progress,
+progress::-webkit-progress-bar {
+  background: #0d0d20;
+}
+progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #8c6aff, #ee99eb);
+}
+progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #8c6aff, #ee99eb);
+}
+.activity {
+  background:
+    radial-gradient(ellipse at 100% 0, #257da23d, transparent 65%), var(--glass);
+}
+.metrics b {
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+.metrics > div:last-child b {
+  color: #6eebdb;
+}
+.activity .tag {
+  background: #6ee6ff0e;
+  color: #a6eeff;
+  border: 1px solid #75e3ff30;
+}
+.monitor {
+  border: 1px solid #edcd8c21;
+}
+.monitor.online {
+  border-color: #66edce30;
+}
+.activity > button.soft {
+  background: linear-gradient(114deg, #66cbff1c, #85adff12);
+  border-color: #94dcff30;
+  color: #c7eeff;
+}
+.tile,
+.t3,
+.t4 {
+  color: #cdb4ff;
+  background: #996bff25;
+  border-color: #c49dff3a;
+}
+.tile.t1,
+.quick button:nth-child(3) > svg:first-child {
+  color: #7eeed5;
+  background: #44eabc16;
+}
+.tile.t2,
+.quick button:nth-child(2) > svg:first-child {
+  color: #8edfff;
+  background: #4dcfff19;
+}
+.session {
+  border-radius: 16px;
+  border: 1px solid var(--edge);
+  background: #14152888;
+  padding: 15px;
+  margin-top: 12px;
+}
+.day {
+  color: #bfb1ff;
+}
+.event {
+  border-color: var(--edge);
+}
+/* Departments, podium and management */
+.dept {
+  background:
+    radial-gradient(
+      ellipse at 55% 0,
+      color-mix(in srgb, var(--tint) 17%, transparent),
+      transparent 57%
+    ),
+    var(--glass);
+}
+.dept.current {
+  border-color: #7be4cd85;
+}
+.deptData,
+.ownerStep,
+details {
+  background: #100f233f;
+}
+.deptData div {
+  color: var(--dim);
+}
+.deptName .crest {
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.iceScene span {
+  border: 1px solid #ffffff22;
+  background: #15162cc9;
+}
+.board .score:is(.place1, .place2, .place3) button {
+  background:
+    radial-gradient(
+      ellipse at top,
+      color-mix(in srgb, var(--medal) 26%, transparent),
+      transparent 79%
+    ),
+    linear-gradient(155deg, #292644, #18172d);
+  border-color: color-mix(in srgb, var(--medal) 42%, transparent);
+  box-shadow:
+    inset 0 2px color-mix(in srgb, var(--medal) 22%, transparent),
+    var(--shadow);
+}
+.board .score:is(.place1, .place2, .place3) .face {
+  box-shadow:
+    0 0 0 4px #ffffff11,
+    0 0 22px color-mix(in srgb, var(--medal) 24%, transparent);
+}
+.board .score:is(.place1, .place2, .place3) .place svg {
+  fill: color-mix(in srgb, var(--medal) 30%, transparent);
+}
+.personal {
+  background: linear-gradient(115deg, #43336afc, #242140fc);
+  border-color: #be99ff75;
+}
+.quick button.soft {
+  background: var(--glass);
+}
+.quick button > svg:first-child {
+  color: #c69aff;
+  background: #936bff20;
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border-radius: 11px;
+}
+.quick button:nth-child(4) > svg:first-child {
+  color: #ffbf91;
+  background: #ff985721;
+}
+@media (hover: hover) {
+  button.soft:enabled:hover,
+  .board .rankrow:hover,
+  .adminList button:hover {
+    border-color: #c2b5ff5c;
+    box-shadow:
+      var(--shine),
+      0 6px 14px #0001;
+    outline: none;
+  }
+  nav button:hover svg {
+    transform: translateY(-2px);
+  }
+}
+@media (max-width: 810px) {
+  nav {
+    border-radius: 23px;
+    padding: 5px 4px;
+  }
+  nav button {
+    gap: 5px;
+    border-radius: 17px;
+  }
+  nav button svg {
+    width: 21px;
+    height: 21px;
+  }
+  .identity {
+    gap: 16px;
+  }
+  .hero .land,
+  .deptHero .land {
+    background-size: auto 100%;
+    background-position: 78% center;
+  }
+  .hero:before,
+  .deptHero:before {
+    background:
+      linear-gradient(90deg, #1d173afa 0%, #221946bf 42%, transparent 84%),
+      linear-gradient(0deg, #17132e70, transparent 52%);
+  }
+  .walletArt {
+    width: 92px;
+    right: 20%;
+    top: 22%;
+  }
+  .quick button > svg:first-child {
+    width: 28px;
+    height: 28px;
+    padding: 5px;
+  }
+  .hero {
+    min-height: 178px;
+  }
+}
+@media (max-width: 590px) {
+  .countdown {
+    border: none;
+    background: none;
+    padding: 0;
+  }
+  .hero .land,
+  .deptHero .land {
+    background-position: 76% center;
+  }
+  .walletArt {
+    width: 76px;
+    right: 21%;
+    top: 24%;
+    border-radius: 9px;
+    padding: 5px;
+  }
+  .walletArt svg {
+    width: 19px;
+    height: 19px;
+  }
+  .walletArt:after {
+    width: 14px;
+    height: 10px;
+    bottom: 8px;
+    left: 8px;
+  }
+  .roleLabel {
+    font-size: 9px;
+  }
+  .hero .pass {
+    min-height: 41px;
+  }
+}
+@media (max-width: 365px) {
+  .quick button > svg:first-child {
+    background: none !important;
+    padding: 0;
+    width: 17px;
+    height: 17px;
+  }
+  .walletArt {
+    right: 19%;
+    width: 61px;
+    top: 27%;
+  }
+  .roleLabel {
+    letter-spacing: 0.7px;
+  }
+}
+@media (prefers-reduced-motion: reduce), (update: slow) {
+  nav,
+  .personal,
+  dialog .sheet,
+  button.pass {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+.identity .face {
+  flex-shrink: 0;
+}
+.identity h1,
+.unit {
+  overflow-wrap: anywhere;
+}
+.welcome .land {
+  mask-image: none;
+}
+.welcome:before {
+  background: linear-gradient(180deg, transparent 95px, #18162d 223px);
+}
+.dept > button:not(.soft) {
+  color: #141126;
+  border-color: transparent;
+}
+main[aria-busy="true"] form button:disabled {
+  cursor: progress;
+  color: #ddd7ff;
+  background: #64519c73;
+}
+main[aria-busy="true"] form button:disabled:after {
+  content: "";
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  border: 2px solid #ffffff50;
+  border-top-color: white;
+  border-radius: 100%;
+  animation: waiting 0.85s linear infinite;
+}
+@keyframes waiting {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (min-width: 811px) and (max-width: 980px) {
+  .walletArt {
+    width: 93px;
+    right: 19%;
+    top: 24%;
+  }
+}
+@media (max-width: 810px) {
+  .hero .land,
+  .deptHero .land {
+    mask-image: none;
+  }
+}
+@media (max-width: 590px) {
+  .hero .identity {
+    max-width: 94%;
+  }
+  .identity h1 {
+    font-size: clamp(20px, 5.9vw, 25px);
+  }
+}
+
+@media (max-width: 590px) {
+  .hero.longNick:before {
+    background: linear-gradient(90deg, #181431f2, #211941bf 73%, #21194145);
+  }
+  .hero.longNick .identity h1 {
+    font-size: clamp(18px, 4.6vw, 23px);
+  }
+}

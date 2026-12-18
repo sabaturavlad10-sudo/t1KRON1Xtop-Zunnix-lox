@@ -28,6 +28,8 @@ import {
   SlidersHorizontal,
   CalendarClock,
   BadgeCheck,
+  Crown,
+  ShieldCheck,
   Wallet,
   Clock3,
   ChevronRight,
@@ -47,10 +49,10 @@ const tg = (window as any).Telegram?.WebApp;
 tg?.ready();
 tg?.expand?.();
 if (tg?.isVersionAtLeast?.("6.1")) {
-  tg.setHeaderColor?.("#081425");
-  tg.setBackgroundColor?.("#081425");
+  tg.setHeaderColor?.("#0c0d1a");
+  tg.setBackgroundColor?.("#0c0d1a");
 }
-if (tg?.isVersionAtLeast?.("7.10")) tg.setBottomBarColor?.("#081425");
+if (tg?.isVersionAtLeast?.("7.10")) tg.setBottomBarColor?.("#0c0d1a");
 const money = (n = 0) =>
   ((n || 0) / 100).toLocaleString("ru-RU", {
     style: "currency",
@@ -653,12 +655,11 @@ function App() {
                     M("");
                   }}
                 >
-                  <img
-                    aria-hidden
-                    alt=""
-                    className="iceIcon"
-                    src={"/art/n" + i + ".webp"}
-                  />
+                  {createElement(navIcons[i], {
+                    size: 20,
+                    strokeWidth: 1.9,
+                    "aria-hidden": true,
+                  })}
                   {i === 5 ? <span className="manage">Управление</span> : x}
                 </button>
               ))}
@@ -666,12 +667,28 @@ function App() {
             <div className={"grid page" + tab} key={tab}>
               {tab === 0 && (
                 <>
-                  <section className="hero full">
+                  <section
+                    className={
+                      "hero full" + (me.nick?.length > 10 ? " longNick" : "")
+                    }
+                  >
                     <Scenery />
                     <div className="identity">
                       <Portrait x={me} />
                       <div>
-                        <small className="eyebrow">ПРОФИЛЬ СОТРУДНИКА</small>
+                        <small className="eyebrow roleLabel">
+                          {me.role === "owner" ? (
+                            <Crown size={13} />
+                          ) : (
+                            <ShieldCheck size={13} />
+                          )}
+                          {{
+                            owner: "Владелец",
+                            admin: "Администратор",
+                            accountant: "Бухгалтер",
+                            leader: "Лидер фракции",
+                          }[me.role] || (me.faction ? "Сотрудник" : "Игрок")}
+                        </small>
                         <h1>
                           {me.nick}
                           <BadgeCheck size={23} aria-label="Подтверждён" />
@@ -695,6 +712,11 @@ function App() {
                     </button>
                   </section>
                   <section className="wallet">
+                    {privateMode && (
+                      <div className="walletArt" aria-hidden="true">
+                        <Snowflake size={29} />
+                      </div>
+                    )}
                     <div className="row">
                       <h2>
                         <i className="tile">

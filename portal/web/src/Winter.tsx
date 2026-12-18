@@ -12,16 +12,16 @@ import {
   Timer,
   Building2,
   Trophy,
-  Wallet,
-  SlidersHorizontal,
+  History,
+  LayoutDashboard,
 } from "lucide-react";
 export const navIcons = [
   UserRound,
   Timer,
   Building2,
   Trophy,
-  Wallet,
-  SlidersHorizontal,
+  History,
+  LayoutDashboard,
 ];
 export function Crest({ id }) {
   const Symbol =

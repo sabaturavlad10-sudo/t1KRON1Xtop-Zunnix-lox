@@ -8,22 +8,6 @@
   opacity: 0.76;
   mask-image: linear-gradient(transparent, #000 38%);
 }
-nav button .iceIcon {
-  width: 32px;
-  height: 32px;
-  filter: saturate(0.6);
-  opacity: 0.84;
-  transition: transform 0.24s;
-}
-nav button.on .iceIcon,
-nav button:hover .iceIcon {
-  filter: drop-shadow(0 3px 8px #65d8ff75);
-  opacity: 1;
-  transform: translateY(-2px) scale(1.13);
-}
-.lucide {
-  filter: drop-shadow(0 1px 0 #3463a8) drop-shadow(0 2px 4px #7edcff55);
-}
 .iceScene {
   isolation: isolate;
   position: relative;
@@ -106,10 +90,6 @@ nav button:hover .iceIcon {
   padding-inline: 3px;
 }
 @media (max-width: 810px) {
-  nav button .iceIcon {
-    width: 26px;
-    height: 26px;
-  }
   nav button {
     padding: 4px 0;
     gap: 1px;
@@ -128,8 +108,7 @@ nav button:hover .iceIcon {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .iceScene img,
-  nav button .iceIcon {
+  .iceScene img {
     transition: none;
   }
 }
