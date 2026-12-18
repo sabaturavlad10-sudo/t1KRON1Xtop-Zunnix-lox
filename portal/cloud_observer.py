@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import logging
+import os
 import re
 from pathlib import Path
 import httpx
@@ -143,6 +144,7 @@ async def observe(rpc):
     async with httpx.AsyncClient(
         timeout=7, trust_env=False, follow_redirects=False
     ) as client:
+        source = os.getenv("ATTENDANCE_SOURCE", "presence")
         account = None
         last = None
         retry_at = 0.0
@@ -153,13 +155,20 @@ async def observe(rpc):
                 if loop.time() < retry_at:
                     # Maintain the database heartbeat during Roblox backoff.
                     raise Unavailable(last, retry_at - loop.time())
-                if account is None:
-                    account, secret = settings(SECRET)
-                    client.cookies.set(
-                        ".ROBLOSECURITY", secret, domain=".roblox.com", path="/"
-                    )
-                    del secret
-                await sync(client, account, rpc)
+                if source == "roster":
+                    from roster_source import sync_roster
+
+                    await sync_roster(client, rpc, os.environ)
+                elif source == "presence":
+                    if account is None:
+                        account, secret = settings(SECRET)
+                        client.cookies.set(
+                            ".ROBLOSECURITY", secret, domain=".roblox.com", path="/"
+                        )
+                        del secret
+                    await sync(client, account, rpc)
+                else:
+                    raise Unavailable("setup")
                 status = "ok"
             except Unavailable as e:
                 status, delay = e.status, e.delay

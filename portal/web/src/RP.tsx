@@ -225,17 +225,27 @@ const signals = {
   hamburg: "В игре · Emergency Hamburg",
   away: "Emergency Hamburg не обнаружена",
 };
+const rosterSignals = {
+  ...signals,
+  setup: "Источник списка игроков не настроен",
+  unknown: "Нет данных сервера",
+  error: "Список игроков не прошёл проверку или недоступен",
+  limited: "Источник временно ограничил запросы",
+  away: "Вас нет в списке игроков ChernihivRP",
+  hamburg: "На сервере ChernihivRP",
+};
 function statusOf(d) {
   if (
-    d.monitor?.status === "hamburg" &&
-    Date.now() + d.offset - Date.parse(d.monitor.checked) > 85000
+    ["hamburg", "away"].includes(d.monitor?.status) &&
+    (!Number.isFinite(Date.parse(d.monitor.checked)) ||
+      Date.now() + d.offset - Date.parse(d.monitor.checked) > 85000)
   )
     return "disconnected";
   return !d.me.faction ? "unassigned" : d.monitor?.status || "waiting";
 }
 function useSessionClock(d) {
   const [, tick] = useState(0);
-  const running = d.monitor?.status === "hamburg";
+  const running = ["hamburg", "away"].includes(d.monitor?.status);
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => {
@@ -293,7 +303,9 @@ export function SessionSummary({ d }) {
         role="status"
       >
         <span className="dot" />
-        {signals[mode] || signals.unknown}
+        {d.monitor?.mode === "roster"
+          ? rosterSignals[mode] || rosterSignals.unknown
+          : signals[mode] || signals.unknown}
       </div>
       {clock && (
         <p style={{ fontVariantNumeric: "tabular-nums" }}>
@@ -308,15 +320,21 @@ export function SessionSummary({ d }) {
   );
 }
 export function Tracking({ d, go, setup }) {
-  const mode = statusOf(d);
+  const mode = statusOf(d),
+    roster = d.monitor?.mode === "roster";
   return (
     <>
       <SessionSummary d={d} />
       <article>
         {mode === "hamburg" ? (
           <p>
-            Время и прогноз обновляются с каждой отметкой Roblox. Сессия
+            Время и прогноз обновляются с каждой подтверждённой отметкой. Сессия
             закроется автоматически.
+          </p>
+        ) : mode === "away" && roster ? (
+          <p>
+            После входа на ChernihivRP дождитесь следующей проверки списка
+            игроков.
           </p>
         ) : mode === "away" ? (
           <p>
@@ -355,9 +373,15 @@ export function Tracking({ d, go, setup }) {
         <details>
           <summary>Как учитывается время</summary>
           <small>
-            Считаем присутствие в Emergency Hamburg по видимому статусу Roblox.
-            Он не подтверждает конкретный приватный сервер или активность за
-            клавиатурой.
+            {roster ? (
+              "Считаем присутствие по подписанному списку игроков ChernihivRP. Перерывы в связи не оплачиваются."
+            ) : (
+              <>
+                Считаем присутствие в Emergency Hamburg по видимому статусу
+                Roblox. Он не подтверждает конкретный приватный сервер или
+                активность за клавиатурой.
+              </>
+            )}
           </small>
         </details>
       </article>
@@ -381,6 +405,34 @@ export function Observer({ d, post }) {
     }
   }
   const { health = "setup", last, account } = d.monitor || {};
+  if (d.monitor?.mode === "roster")
+    return (
+      <section>
+        <small>CHERNIHIV RP · RENDER</small>
+        <h2>Список игроков сервера</h2>
+        <div
+          role="status"
+          className={"monitor " + (health === "ok" ? "online" : "paused")}
+        >
+          <span className="dot" />
+          {health === "ok"
+            ? "Подпись и сервер подтверждены"
+            : rosterSignals[health] || rosterSignals.unknown}
+        </div>
+        {last && <small>Связь с сервисом · {stamp(last)}</small>}
+        <p>
+          Проверяем полный список примерно каждые 30 секунд. Учитывается
+          присутствие на сервере, активность за клавиатурой неизвестна.
+        </p>
+        <p>
+          Если данные устарели, подпись неверна или сервер не совпал, расчёт
+          остановится на последней подтверждённой отметке.
+        </p>
+        <small>
+          Проверка дружбы для привязки аккаунта выполняется отдельно.
+        </small>
+      </section>
+    );
   return (
     <>
       <section>
@@ -469,33 +521,41 @@ export function Observer({ d, post }) {
             )}
           </div>
         </article>
-        {health === "setup" && (
-          <details className="trackerGuide">
-            <summary>Как подключить трекер</summary>
-            <ol>
-              <li>
-                Откройте{" "}
-                <a
-                  href="https://create.roblox.com/dashboard/credentials"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Creator Hub ↗
-                </a>{" "}
-                под ChernihivRP_Tracker. Если доступно чтение friends/statuses,
-                создайте ключ только для него.
-              </li>
-              <li>
-                В Render откройте Environment → Environment Variables. Добавьте
-                ROBLOX_FRIENDS_KEY и выберите Save and deploy.
-              </li>
-              <li>
-                Дождитесь Live и проверьте подключение. Ключ проверяет дружбу.
-                Для игры Roblox требует отдельную сессию Presence. Не
-                отправляйте cookie, пароли и ключи в чат.
-              </li>
-            </ol>
-          </details>
+        {health !== "ok" && (
+          <article>
+            <b>Смены на паузе</b>
+            <p>
+              Подтверждение дружбы привязывает профиль. Для начисления времени
+              нужны данные об игре. Ключ Creator Hub не открывает Roblox
+              Presence.
+            </p>
+            <details className="trackerGuide">
+              <summary>Как проверить доступ к данным сервера</summary>
+              <ol>
+                <li>
+                  В Discord откройте интеграции сервера. Проверьте, есть ли бот
+                  с поимённым списком игроков ChernihivRP и их Roblox ID.
+                  Счётчика и журнала наказаний недостаточно.
+                </li>
+                <li>
+                  Уточните у разработчиков{" "}
+                  <a
+                    href="https://discord.gg/emh"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Emergency Hamburg ↗
+                  </a>
+                  , доступен ли владельцам приватных серверов API списка игроков
+                  или события входа и выхода.
+                </li>
+                <li>
+                  Для подключения нужны документация и проверяемый источник. Не
+                  отправляйте пароли, cookie и ключи в чат.
+                </li>
+              </ol>
+            </details>
+          </article>
         )}
         {health === "wrong" && (
           <p>

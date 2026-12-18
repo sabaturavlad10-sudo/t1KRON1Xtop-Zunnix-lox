@@ -253,6 +253,8 @@ with sync_playwright() as pw:
                 ]:
                     panel(label)
                     if label == "Автоучёт":
+                        click("Как проверить доступ к данным сервера")
+                        check("source instructions")
                         click("Проверить подключение")
                         p.get_by_text(
                             "Игра · нет авторизации Presence", exact=True
@@ -269,6 +271,13 @@ with sync_playwright() as pw:
                         p.locator("[value=rejected]").first.click()
                         click("Отмена")
         print(w, "ok", flush=True)
+    d["monitor"].update(mode="roster", health="error", status="error")
+    p.reload()
+    nav.nth(5).click()
+    panel("Автоучёт")
+    p.get_by_text("Список игроков сервера", exact=True).wait_for()
+    assert not p.get_by_text("Проверить подключение", exact=True).count()
+    d["monitor"].update(mode="cloud", health="setup", status="setup")
     d.update(ownerReview=True, friendHealth="setup")
     w = 320
     p.set_viewport_size(dict(width=w, height=760))

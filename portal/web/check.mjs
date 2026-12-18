@@ -527,6 +527,46 @@ try {
     await assert.rejects(call(1, "owner_connect", req), /permission/);
     await assert.rejects(sql("select * from eh.tracker_links"), /permission/);
   }
+  await sql("reset role");
+  await sql(fs.readFileSync("../sql/013_signed_roster.sql", "utf8"));
+  const submit = (p) =>
+    d.query("select public.eh_roster_sample($1)", [JSON.stringify(p)]);
+  for (const role of ["anon", "authenticated"]) {
+    await sql("reset role; set role " + role);
+    await assert.rejects(submit({}), /permission/);
+  }
+  async function fresh() {
+    await sql(
+      "reset role;update eh.observer set issued=null where singleton;set role service_role",
+    );
+    return (await call(0, "cloud_roster")).nonce;
+  }
+  const sample = {
+    nonce: await fresh(),
+    present: [5050],
+    stamp: Math.floor(Date.now() / 1000) - 10,
+    instance: "a".repeat(64),
+  };
+  await assert.rejects(submit({ ...sample, stamp: sample.stamp - 90 }));
+  await assert.rejects(submit({ ...sample, present: [9999999] }));
+  await assert.rejects(submit({ ...sample, nonce: crypto.randomUUID() }));
+  await submit(sample);
+  assert.equal((await call(50, "state")).monitor.status, "hamburg");
+  assert.equal((await call(1, "state")).monitor.account, null);
+  await assert.rejects(submit({ ...sample, stamp: sample.stamp + 1 }));
+  sample.nonce = await fresh();
+  await assert.rejects(submit(sample));
+  await sql(
+    "reset role;update eh.shifts set started=date_trunc('second',now())-interval '2 minutes' where uid=50 and status='active';set role service_role",
+  );
+  await submit({ ...sample, present: [], stamp: sample.stamp + 2 });
+  const ended = await call(50, "state");
+  assert.equal(ended.monitor.status, "away");
+  assert(
+    ended.shifts.some(
+      (s) => s.status === "approved" && s.seconds >= 120 && s.earned > 0,
+    ),
+  );
   console.log("PASS");
 } catch (e) {
   console.error(e.stack, e.where, e.position, e.internalQuery);

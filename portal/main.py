@@ -126,10 +126,12 @@ rank_listeners: set[asyncio.Event] = set()
 
 
 async def rpc(uid, op, p=None):
+    roster = uid == 0 and op == "roster_sample"
+    endpoint = "eh_roster_sample" if roster else "eh_api"
     res = await http.post(
-        env["SUPABASE_URL"].rstrip("/") + "/rest/v1/rpc/eh_api",
+        env["SUPABASE_URL"].rstrip("/") + "/rest/v1/rpc/" + endpoint,
         headers=supabase_headers(),
-        json={"actor": uid, "op": op, "p": p or {}},
+        json={"p": p} if roster else {"actor": uid, "op": op, "p": p or {}},
     )
     if res.is_error:
         if res.status_code >= 500:
@@ -155,11 +157,20 @@ async def rpc(uid, op, p=None):
         "faction",
         "tick",
         "cloud_sample",
+        "roster_sample",
         "cloud_status",
     }:
         for event in rank_listeners:
             event.set()
-    return res.json()
+    data = res.json()
+    if (
+        op == "state"
+        and isinstance(data, dict)
+        and data.get("monitor")
+        and env.get("ATTENDANCE_SOURCE") == "roster"
+    ):
+        data["monitor"]["mode"] = "roster"
+    return data
 
 
 @app.exception_handler(RequestValidationError)
