@@ -9,14 +9,47 @@ import {
   Department,
 } from "./RP";
 import { Factions, Appoint } from "./Directory";
-import { createElement } from "react";
-import { Snowflake } from "lucide-react";
+import { createElement, useRef } from "react";
+import {
+  Confirmation,
+  Sheet,
+  Skeleton,
+  Empty,
+  ask,
+  Timeline,
+  Portrait,
+  tap,
+  Management,
+  Audit,
+} from "./Glass";
+import {
+  Snowflake,
+  SlidersHorizontal,
+  CalendarClock,
+  BadgeCheck,
+  Wallet,
+  Clock3,
+  ChevronRight,
+  IdCard,
+  ArrowUpRight,
+  History,
+  X,
+  Bell,
+  Eye,
+  EyeOff,
+} from "lucide-react";
 import { Brand, Scenery, Crest, navIcons } from "./Winter";
 import { Staff, Mailing, Credential, CardCheck, Slips, Stats } from "./Tools";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect } from "react";
 const tg = (window as any).Telegram?.WebApp;
 tg?.ready();
+tg?.expand?.();
+if (tg?.isVersionAtLeast?.("6.1")) {
+  tg.setHeaderColor?.("#081425");
+  tg.setBackgroundColor?.("#081425");
+}
+if (tg?.isVersionAtLeast?.("7.10")) tg.setBottomBarColor?.("#081425");
 const money = (n = 0) =>
   ((n || 0) / 100).toLocaleString("ru-RU", {
     style: "currency",
@@ -32,10 +65,11 @@ const status = {
 };
 const clock = (ms) => new Date(Math.max(ms, 0)).toISOString().slice(11, 19);
 const dt = (s) => new Date(s).toLocaleString("ru-RU");
-const snow = Array.from({ length: 44 }, (_, i) => (
+const snow = Array.from({ length: 22 }, (_, i) => (
   <i
     key={i}
     style={{
+      opacity: 0.14 + (i % 5) * 0.1,
       left: ((i * 37) % 100) + "%",
       animationDuration: 10 + (i % 13) + "s",
       animationDelay: -i + "s",
@@ -63,28 +97,60 @@ async function post(op, p: any = {}) {
     );
   return data;
 }
+function Countdown({ d }) {
+  const [time, tick] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden) tick(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = Math.max(Date.parse(d.end) - time - d.offset, 0);
+  return (
+    <div className="countdown">
+      <CalendarClock size={17} />
+      <span>До расчёта</span> {Math.floor(left / 86400000)} д {clock(left)}
+    </div>
+  );
+}
 function App() {
   const [winter, W] = useState(localStorage.getItem("theme") !== "plain"),
-    [snowing, Snow] = useState(true),
+    [snowing, Snow] = useState(localStorage.getItem("snow") !== "off"),
+    [sheet, show] = useState(""),
+    [privateMode, hide] = useState(false),
+    [waiting, wait] = useState(true),
     [panel, P] = useState("");
   const [d, set] = useState<any>({}),
     [tab, T] = useState(0),
     [msg, M] = useState(""),
     [busy, B] = useState(false),
-    [time, tick] = useState(Date.now()),
     [code, C] = useState("");
   useEffect(() => {
     document.body.classList.toggle("plain", !winter);
     localStorage.setItem("theme", winter ? "winter" : "plain");
   }, [winter]);
+  useEffect(() => {
+    localStorage.setItem("snow", snowing ? "on" : "off");
+  }, [snowing]);
+  useEffect(() => {
+    if (!msg) return;
+    const id = setTimeout(() => M(""), 6500);
+    return () => clearTimeout(id);
+  }, [msg]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab]);
+  const latest = useRef(0);
   async function load() {
+    const request = ++latest.current;
     let x = await post("state");
-    set({ ...x, offset: Date.parse(x.now) - Date.now() });
+    if (request === latest.current)
+      set({ ...x, offset: Date.parse(x.now) - Date.now() });
   }
   useEffect(() => {
-    load().catch((e) => M(e.message));
-    const a = setInterval(() => tick(Date.now()), 1000);
-    return () => clearInterval(a);
+    load()
+      .catch((e) => M(e.message))
+      .finally(() => wait(false));
   }, []);
   useEffect(() => {
     if (!d.me) return;
@@ -144,28 +210,45 @@ function App() {
   }
   const form = (op, label, fields, extra = {}) => (
     <form
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
+        const source = e.currentTarget;
         e.preventDefault();
         const p: any = Object.fromEntries(new FormData(e.currentTarget));
         if (p.amount) p.amount = Math.round(Number(p.amount) * 100);
         else delete p.amount;
         if (
-          ["cash", "bonus"].includes(op) &&
-          !confirm(
-            (p.target ? "ID " + p.target : "Казна") +
-              " · " +
-              money(p.amount) +
-              " · " +
-              p.note +
-              "?",
-          )
+          ["cash", "bonus", "withdraw", "process", "check", "review"].includes(
+            op,
+          ) &&
+          !(await ask(
+            op === "withdraw"
+              ? "Зарезервировать " + money(p.amount) + " для выдачи в игре?"
+              : ["review", "process", "check"].includes(op)
+                ? ((extra as any).decision === "approved"
+                    ? "Одобрить"
+                    : "Отклонить") +
+                  " заявку №" +
+                  (extra as any).id +
+                  "?"
+                : (p.target ? "ID " + p.target : "Казна") +
+                  " · " +
+                  money(p.amount) +
+                  " · " +
+                  p.note +
+                  "?",
+          ))
         )
           return;
-        send(op, { ...extra, ...p }, e.currentTarget);
+        send(op, { ...extra, ...p }, source);
       }}
     >
       {fields}
-      <button disabled={busy}>{label}</button>
+      <button
+        className={(extra as any).decision === "rejected" ? "danger" : ""}
+        disabled={busy}
+      >
+        {label}
+      </button>
     </form>
   );
   const input = (name, placeholder, type = "text", value: any = undefined) => (
@@ -197,8 +280,6 @@ function App() {
     target = input("target", "Telegram ID", "number");
   const me = d.me || {},
     f = d.factions || [],
-    now = time + d.offset,
-    left = Math.max(Date.parse(d.end) - now, 0),
     budget = d.budget,
     admin = ["admin", "owner"].includes(me.role);
   const panels = [
@@ -214,6 +295,7 @@ function App() {
       <h2>
         {name} · {rows?.length || 0}
       </h2>
+      {!rows?.length && <Empty>Очередь пуста</Empty>}
       {rows?.map((x) => (
         <article key={x.id}>
           <b>
@@ -245,20 +327,20 @@ function App() {
                 }
               }}
             >
-              Смотреть скриншот ↗
+              Смотреть скриншот <ArrowUpRight size={15} />
             </button>
           ) : (
             x.proof && (
               <a href={x.proof} target="_blank" rel="noreferrer">
-                Доказательство ↗
+                Доказательство <ArrowUpRight size={15} />
               </a>
             )
           )}
           {x.status === "approved" ? (
             <button
               disabled={busy || me.id !== x.operator}
-              onClick={() =>
-                confirm("Деньги уже выданы в игре?") &&
+              onClick={async () =>
+                (await ask("Деньги уже выданы в игре?")) &&
                 send(op, { id: x.id, decision: "paid" })
               }
             >
@@ -298,36 +380,94 @@ function App() {
     ));
   return (
     <>
-      {winter && <div className="lights" aria-hidden="true" />}
-      {winter && snowing && snow}
-      <main>
+      <Confirmation />
+      {winter && snowing && (
+        <div className="flurry" aria-hidden="true">
+          {snow}
+        </div>
+      )}
+      <main aria-busy={busy}>
         <header>
           <Brand />
+          {d.me && <Countdown d={d} />}
           <div className="line">
-            <button className="compact soft" onClick={() => W(!winter)}>
-              {winter ? "Зима ❄" : "Обычная"}
-            </button>
+            {d.me && (
+              <button
+                className="soft round"
+                aria-label="Уведомления"
+                onClick={() => show("Уведомления")}
+              >
+                <Bell size={18} />
+              </button>
+            )}
             <button
-              className="switch soft"
-              disabled={!winter}
-              aria-label="Снег"
-              aria-pressed={snowing}
-              onClick={() => Snow(!snowing)}
+              className="soft round"
+              aria-label="Оформление"
+              onClick={() => show("Оформление")}
             >
-              <Snowflake size={20} opacity={snowing ? 1 : 0.4} />
+              <SlidersHorizontal size={18} />
             </button>
           </div>
-          {d.me && (
-            <small>
-              До расчёта · {Math.floor(left / 86400000)} д {clock(left)}
-            </small>
-          )}
         </header>
-        {msg && <aside onClick={() => M("")}>{msg}　×</aside>}
-        {!d.me ? (
+        {sheet && (
+          <Sheet title={sheet} close={() => show("")}>
+            {sheet === "Оформление" ? (
+              <>
+                <button
+                  className="toggle soft"
+                  role="switch"
+                  aria-checked={winter}
+                  onClick={() => W(!winter)}
+                >
+                  <Snowflake size={20} />
+                  Зимняя тема
+                  <i />
+                </button>
+                <button
+                  className="toggle soft"
+                  role="switch"
+                  aria-checked={snowing && winter}
+                  disabled={!winter}
+                  onClick={() => Snow(!snowing)}
+                >
+                  Падающий снег
+                  <i />
+                </button>
+              </>
+            ) : sheet === "Уведомления" ? (
+              d.notices?.length ? (
+                d.notices.map((x) => (
+                  <article key={x.id}>
+                    <small>{dt(x.posted)}</small>
+                    {x.msg}
+                  </article>
+                ))
+              ) : (
+                <Empty>Новых уведомлений нет</Empty>
+              )
+            ) : (
+              <>
+                <Credential d={d} />
+                <small>Telegram ID · {d.me.id}</small>
+              </>
+            )}
+          </Sheet>
+        )}
+        {busy && (
+          <div className="busy" role="progressbar" aria-label="Сохраняем" />
+        )}
+        {msg && (
+          <aside role="status" onClick={() => M("")}>
+            {msg}
+            <X size={16} />
+          </aside>
+        )}
+        {waiting ? (
+          <Skeleton />
+        ) : !d.me ? (
           <section className="welcome">
             <Scenery />
-            <small>EMERGENCY HAMBURG　/　КАДРЫ</small>
+            <small>EMERGENCY HAMBURG　 /　 CHERNIHIV RP</small>
             <h1>Кабинет сотрудника</h1>
             {d.bot ? (
               <>
@@ -339,7 +479,7 @@ function App() {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Войти через Telegram ↗
+                  Войти через Telegram <ArrowUpRight size={15} />
                 </a>
                 {form("login", "Продолжить", input("pin", "Код из Telegram"))}
               </>
@@ -380,7 +520,7 @@ function App() {
                       target="_blank"
                       rel="noreferrer"
                     >
-                      редактор аватара Roblox ↗
+                      редактор аватара Roblox <ArrowUpRight size={15} />
                     </a>
                     .
                   </li>
@@ -418,49 +558,97 @@ function App() {
               ].map((x, i) => (
                 <button
                   key={x}
+                  aria-current={tab === i ? "page" : undefined}
                   className={tab === i ? "on" : ""}
                   onClick={() => {
+                    tap();
                     T(i);
                     window.scrollTo(0, 0);
                     M("");
                   }}
                 >
-                  {createElement(navIcons[i], { size: 18 })}
+                  {createElement(navIcons[i], { size: 21 })}
                   {i === 5 ? <span className="manage">Управление</span> : x}
                 </button>
               ))}
             </nav>
-            <div className="grid" key={tab}>
+            <div className={"grid page" + tab} key={tab}>
               {tab === 0 && (
                 <>
-                  <section className="hero">
+                  <section className="hero full">
                     <Scenery />
-                    <div className="user">
-                      {me.avatar && <img src={me.avatar} />}
+                    <div className="identity">
+                      <Portrait x={me} />
                       <div>
-                        <b>
-                          {me.nick} <span>✓</span>
-                        </b>
-                        <small>
+                        <small className="eyebrow">ПРОФИЛЬ СОТРУДНИКА</small>
+                        <h1>
+                          {me.nick}
+                          <BadgeCheck size={23} aria-label="Подтверждён" />
+                        </h1>
+                        <div className="unit">
+                          {me.faction && <Crest id={me.faction} />}
                           {f.find((x) => x.id === me.faction)?.name ||
-                            "Ожидает назначения"}{" "}
-                          · ID {me.id}
-                        </small>
+                            "Без фракции"}
+                          {d.credential?.position &&
+                            " · " + d.credential.position}
+                        </div>
                       </div>
                     </div>
-                    <small>Доступно для вывода</small>
+                    <button
+                      className="compact soft pass"
+                      onClick={() => (me.faction ? show("Мой документ") : T(2))}
+                    >
+                      <IdCard size={18} />
+                      {me.faction ? "Удостоверение" : "Выбрать фракцию"}
+                      <ChevronRight size={15} />
+                    </button>
+                  </section>
+                  <section className="wallet">
+                    <div className="row">
+                      <h2>
+                        <i className="tile">
+                          <Wallet size={19} />
+                        </i>{" "}
+                        Баланс
+                      </h2>
+                      <button
+                        className="round soft"
+                        aria-label="Скрыть сумму"
+                        aria-pressed={privateMode}
+                        onClick={() => hide(!privateMode)}
+                      >
+                        {privateMode ? <EyeOff size={17} /> : <Eye size={17} />}
+                      </button>
+                    </div>
                     <h1 className="sum" key={me.available}>
-                      {money(me.available)}
+                      {privateMode ? "•••• €" : money(me.available)}
                     </h1>
-                    <progress value={me.available} max={1500000} />
+                    <div className="row">
+                      <small>Доступно для вывода</small>
+                      <small>
+                        {privateMode
+                          ? ""
+                          : Math.min(100, Math.floor(me.available / 15000)) +
+                            "%"}
+                      </small>
+                    </div>
+                    <progress
+                      aria-label="До вывода"
+                      value={privateMode ? 0 : me.available}
+                      max={1500000}
+                    />
                     <p>
-                      {me.available < 1500000
-                        ? "Накопите ещё " + money(1500000 - me.available)
-                        : "Минимум 15 000 € достигнут"}
+                      {privateMode
+                        ? "Порог вывода 15 000 €"
+                        : me.available < 1500000
+                          ? "Накопите ещё " + money(1500000 - me.available)
+                          : "Минимум 15 000 € достигнут"}
                     </p>
-                    {me.available < 1500000 || me.available < me.balance ? (
+                    {privateMode ||
+                    me.available < 1500000 ||
+                    me.available < me.balance ? (
                       <button disabled>
-                        {me.balance > me.available
+                        {!privateMode && me.balance > me.available
                           ? "В резерве " + money(me.balance - me.available)
                           : "Вывести в игру"}
                       </button>
@@ -468,32 +656,62 @@ function App() {
                       form(
                         "withdraw",
                         "Вывести в игру",
-                        input("amount", "Сумма в €", "number", 15000),
+                        <label>
+                          Сумма в евро
+                          <input
+                            type="number"
+                            name="amount"
+                            min={15000}
+                            max={me.available / 100}
+                            defaultValue={15000}
+                            step=".01"
+                            required
+                          />
+                        </label>,
                       )
                     )}
                   </section>
-                  <section>
+                  <section className="activity">
+                    <div className="row">
+                      <h2>
+                        <i className="tile t2">
+                          <Clock3 size={19} />
+                        </i>
+                        Смены
+                      </h2>
+                      <span className="tag">
+                        {d.festive ? "Бонус ×1,5" : "8 дней"}
+                      </span>
+                    </div>
                     <SessionSummary d={d} />
-                    <button onClick={() => T(1)}>Перейти к сменам →</button>
-                  </section>
-                  <section>
-                    <h2>Последние операции</h2>
-                    {d.history?.length ? (
-                      history(d.history.slice(0, 4))
-                    ) : (
-                      <p>Операций пока нет</p>
-                    )}
-                    <button className="soft" onClick={() => T(4)}>
-                      Расчётные листы →
+                    <button className="soft" onClick={() => T(1)}>
+                      Мои смены <ChevronRight size={17} />
                     </button>
                   </section>
-                  <Credential d={d} />
+                  <section className="full recent">
+                    <div className="row">
+                      <h2>
+                        <History size={21} />
+                        Последние события
+                      </h2>
+                      <button className="compact subtle" onClick={() => T(4)}>
+                        История <ArrowUpRight size={15} />
+                      </button>
+                    </div>
+                    <Timeline d={d} money={money} preview />
+                  </section>
                   <Club {...{ d, send, busy }} />
                 </>
               )}
               {tab === 1 && (
                 <>
-                  <section>
+                  <section className="activity shift">
+                    <h2>
+                      <i className="tile t2">
+                        <Clock3 size={19} />
+                      </i>
+                      Мои смены
+                    </h2>
                     {d.festive && <span>❄ Новые сессии ×1,5</span>}
                     <Tracking
                       d={d}
@@ -556,34 +774,16 @@ function App() {
               {tab === 3 && <Ranking d={d} />}
               {tab === 4 && (
                 <>
-                  {" "}
+                  <section className="full timeline">
+                    <h1>История</h1>
+                    <Timeline d={d} money={money} />
+                  </section>
                   <Slips d={d} money={money} />
-                  <section>
-                    <h2>Операции</h2>
-                    {history(d.history)}
-                  </section>
-                  <section>
-                    <h2>Заявки</h2>
-                    {history(d.requests)}
-                  </section>
                 </>
               )}
-              {tab === 5 && (
+              {tab === 5 && me.role !== "player" && (
                 <>
-                  <div className="tabs">
-                    {panels.map((n) => (
-                      <button
-                        key={n}
-                        className={view === n ? "on" : ""}
-                        onClick={() => P(n)}
-                      >
-                        {n}
-                        {n === "Заявки" && d.pending?.length
-                          ? " · " + d.pending.length
-                          : ""}
-                      </button>
-                    ))}
-                  </div>
+                  <Management panels={panels} view={view} choose={P} d={d} />
                   {view === "Автоучёт" && me.role === "owner" && (
                     <Observer d={d} />
                   )}
@@ -598,8 +798,8 @@ function App() {
                       </div>
                       <button
                         disabled={busy}
-                        onClick={() =>
-                          confirm("Изменить ставку для новых смен?") &&
+                        onClick={async () =>
+                          (await ask("Изменить ставку для новых смен?")) &&
                           send("festive", {
                             decision: d.festive ? "rejected" : "approved",
                           })
@@ -659,76 +859,60 @@ function App() {
                     <>
                       {view === "Фракции" && (
                         <section className="full">
-                          <h2>Новая фракция</h2>
-                          {form(
-                            "faction",
-                            "Создать",
-                            <>
-                              {input("note", "Название")}
-                              {amount}
-                            </>,
-                          )}
-                          {f.map((x) => (
-                            <article id={"edit-" + x.id} key={x.id}>
-                              <h2>
-                                {x.name} · {x.total} чел.
-                              </h2>
-                              <Appoint {...{ d, send, busy, f: x }} />
-                              {form(
-                                "faction",
-                                "Сохранить",
-                                <>
-                                  {input("note", "Название", "text", x.name)}
-                                  {input(
-                                    "amount",
-                                    "Ставка",
-                                    "number",
-                                    x.rate / 100,
-                                  )}
-                                </>,
-                                { id: x.id },
-                              )}
-                              <button
-                                onClick={() =>
-                                  confirm("В архив?") &&
-                                  send("faction", {
-                                    id: x.id,
-                                    note: x.name,
-                                    amount: x.rate,
-                                    decision: "archive",
-                                  })
-                                }
-                              >
-                                В архив
-                              </button>
-                            </article>
-                          ))}
+                          <details>
+                            <summary>Создать фракцию</summary>
+                            {form(
+                              "faction",
+                              "Создать",
+                              <>
+                                {input("note", "Название")}
+                                {amount}
+                              </>,
+                            )}
+                          </details>
+                          <div className="editGrid">
+                            {f.map((x) => (
+                              <article id={"edit-" + x.id} key={x.id}>
+                                <h2>
+                                  {x.name} · {x.total} чел.
+                                </h2>
+                                <Appoint {...{ d, send, busy, f: x }} />
+                                {form(
+                                  "faction",
+                                  "Сохранить",
+                                  <>
+                                    {input("note", "Название", "text", x.name)}
+                                    {input(
+                                      "amount",
+                                      "Ставка",
+                                      "number",
+                                      x.rate / 100,
+                                    )}
+                                  </>,
+                                  { id: x.id },
+                                )}
+                                <button
+                                  className="danger"
+                                  onClick={async () =>
+                                    (await ask(
+                                      "Отправить " + x.name + " в архив?",
+                                    )) &&
+                                    send("faction", {
+                                      id: x.id,
+                                      note: x.name,
+                                      amount: x.rate,
+                                      decision: "archive",
+                                    })
+                                  }
+                                >
+                                  В архив
+                                </button>
+                              </article>
+                            ))}
+                          </div>
                         </section>
                       )}
-                      {view === "Аудит" && (
-                        <section className="full">
-                          <h2>Журнал действий</h2>
-                          {d.audit?.map((x) => (
-                            <article key={x.id}>
-                              <small>
-                                {dt(x.ts)} · {x.actor}
-                              </small>
-                              <b>{x.action}</b>{" "}
-                              {Object.entries(x.data || {})
-                                .filter(([k]) => k !== "key")
-                                .map(
-                                  ([k, v]) =>
-                                    k +
-                                    " · " +
-                                    (k === "amount"
-                                      ? money(Number(v))
-                                      : String(v)),
-                                )
-                                .join(" / ")}
-                            </article>
-                          ))}
-                        </section>
-                      )}
+                      {view === "Аудит" && <Audit d={d} money={money} />}
                     </>
                   )}
                 </>

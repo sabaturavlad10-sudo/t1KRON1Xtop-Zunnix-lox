@@ -1,3 +1,4 @@
+import { ask } from "./Glass";
 import { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Brand, Scenery } from "./Winter";
@@ -11,6 +12,7 @@ const roles = {
 const date = (s) => new Date(s).toLocaleDateString("ru-RU");
 export function Staff({ d, send, busy }) {
   const [search, S] = useState("");
+  const [unit, filterUnit] = useState("all");
   const owner = d.me.role === "owner";
   return (
     <section className="full">
@@ -21,8 +23,26 @@ export function Staff({ d, send, busy }) {
         value={search}
         onChange={(e) => S(e.target.value)}
       />
+      <select
+        aria-label="Состав фракции"
+        value={unit}
+        onChange={(e) => filterUnit(e.target.value)}
+      >
+        <option value="all">Все сотрудники</option>
+        <option value="none">Без назначения</option>
+        {d.factions.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.name}
+          </option>
+        ))}
+      </select>
       {d.staff
-        ?.filter((x) =>
+        ?.filter(
+          (x) =>
+            unit === "all" ||
+            (unit === "none" ? !x.faction : x.faction === Number(unit)),
+        )
+        .filter((x) =>
           [x.nick, x.id, x.position]
             .join(" ")
             .toLowerCase()
@@ -45,16 +65,16 @@ export function Staff({ d, send, busy }) {
               </summary>
               {edit && (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
                     const p = new FormData(e.currentTarget);
                     if (
                       !x.faction ||
-                      confirm(
+                      (await ask(
                         "Изменить назначение и перевыпустить удостоверение " +
                           x.nick +
                           "?",
-                      )
+                      ))
                     )
                       send("staff", {
                         target,
@@ -90,14 +110,14 @@ export function Staff({ d, send, busy }) {
               )}
               {owner && other && (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
                     const role = String(
                       new FormData(e.currentTarget).get("role"),
                     );
                     if (
                       role !== x.role &&
-                      confirm(x.nick + " → " + roles[role] + "?")
+                      (await ask(x.nick + " → " + roles[role] + "?"))
                     )
                       send("access", { target, role });
                   }}
@@ -120,12 +140,12 @@ export function Staff({ d, send, busy }) {
                 <button
                   disabled={busy}
                   className="danger"
-                  onClick={() =>
-                    confirm(
+                  onClick={async () =>
+                    (await ask(
                       "Уволить " +
                         x.nick +
                         "? Удостоверение и права будут отозваны. Баланс сохранится.",
-                    ) && send("dismiss", { target })
+                    )) && send("dismiss", { target })
                   }
                 >
                   Уволить
@@ -179,7 +199,7 @@ export function Mailing({ d, busy, send }) {
           disabled={busy || !count || !body.trim()}
           onClick={async () => {
             if (
-              confirm(
+              await ask(
                 "Отправить объявление в Telegram? Группа «" + audience + "»",
               )
             ) {
@@ -246,7 +266,10 @@ export function Stats({ d, money }) {
         <small>Текущий цикл</small>
         <h2>Сводка за 8 дней</h2>
         {[
-          ["Сотрудники на смене", d.stats.online],
+          [
+            "Сотрудники на смене",
+            d.monitor?.health === "ok" ? d.stats.online : "—",
+          ],
           ["Подтверждённые аккаунты", d.stats.people],
           ["Начислено", money(d.stats.earned)],
           ["Балансы", money(d.budget.total)],

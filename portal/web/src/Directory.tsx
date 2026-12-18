@@ -1,9 +1,11 @@
+import { ask } from "./Glass";
 import { useEffect, useState } from "react";
 import {
   Crown,
   UsersRound,
   Radio,
   ArrowLeft,
+  ArrowUpRight,
   Search,
   Snowflake,
   ChevronRight,
@@ -46,7 +48,7 @@ export function Leaders({ f }) {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {l.nick} ↗{" "}
+                {l.nick} <ArrowUpRight size={15} />{" "}
               </a>
             ))
           : "не назначен"}
@@ -65,7 +67,7 @@ export function Appoint({ f, d, send, busy }) {
         (candidates.length ? (
           <form
             key={candidates.map((x) => x.id).join("-")}
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
               const target = Number(
                 new FormData(e.currentTarget).get("candidate"),
@@ -73,13 +75,13 @@ export function Appoint({ f, d, send, busy }) {
               const person = candidates.find((c) => c.id === target);
               if (
                 person &&
-                confirm(
+                (await ask(
                   "Назначить " +
                     person.nick +
                     " лидером " +
                     f.name +
                     "? Он сможет рассматривать заявки и управлять составом.",
-                )
+                ))
               )
                 send("access", { target, role: "leader" });
             }}
@@ -112,6 +114,7 @@ export function Appoint({ f, d, send, busy }) {
 }
 export function Factions({ d, send, busy, children, manage }) {
   const [page, setPage] = useState(0),
+    [scope, setScope] = useState("all"),
     [search, filter] = useState(""),
     [selected, select] = useState(0);
   const synced = d.monitor?.health === "ok";
@@ -123,6 +126,19 @@ export function Factions({ d, send, busy, children, manage }) {
     (a) => a.kind === "join" && a.status === "pending",
   );
   const match = list
+    .filter(
+      (f) =>
+        scope === "all" ||
+        (scope === "staff"
+          ? f.total > 0
+          : scope === "heads"
+            ? f.leaders?.length
+            : scope === "vacant"
+              ? !f.leaders?.length
+              : scope === "mine"
+                ? f.id === me.faction
+                : f.online > 0 && synced),
+    )
     .filter((f) =>
       [f.name, mission[f.name], ...(f.leaders || []).map((l) => l.nick)]
         .join(" ")
@@ -231,13 +247,17 @@ export function Factions({ d, send, busy, children, manage }) {
       <section className="deptHero">
         <Scenery />
         <div>
-          <small>CHERNIHIV RP　/　КАДРЫ</small>
-          <h2>{mine ? "Моя фракция · " + mine.name : "Выберите фракцию"}</h2>
+          <small>{mine ? "МОЯ ФРАКЦИЯ" : "СЛУЖБЫ ГОРОДА"}</small>
+          <h2>{mine ? mine.name : "Выберите фракцию"}</h2>
           <div className="line">
             <UsersRound size={16} /> Сотрудников:{" "}
-            {list.reduce((s, f) => s + (f.total || 0), 0)} <Radio size={16} />{" "}
-            На смене:{" "}
-            {synced ? list.reduce((s, f) => s + (f.online || 0), 0) : "—"}
+            {mine ? mine.total : list.reduce((s, f) => s + (f.total || 0), 0)}{" "}
+            <Radio size={16} /> На смене:{" "}
+            {synced
+              ? mine
+                ? mine.online
+                : list.reduce((s, f) => s + (f.online || 0), 0)
+              : "—"}
           </div>
         </div>
       </section>
@@ -265,18 +285,40 @@ export function Factions({ d, send, busy, children, manage }) {
               На проверке · {list.find((f) => f.id === pending.faction)?.name} →
             </button>
           )}
-          <label className="findDept">
-            <Search size={18} />
-            <input
-              aria-label="Поиск фракции"
-              type="search"
-              value={search}
-              onChange={(e) => filter(e.target.value)}
-              placeholder="Название, задача или ник лидера"
-            />
-          </label>
+          <div className="directorySearch">
+            <label className="findDept">
+              <Search size={18} />
+              <input
+                aria-label="Поиск фракции"
+                type="search"
+                value={search}
+                onChange={(e) => filter(e.target.value)}
+                placeholder="Название, задача или ник лидера"
+              />
+            </label>
+            <select
+              value={scope}
+              onChange={(e) => setScope(e.target.value)}
+              aria-label="Фильтр фракций"
+            >
+              <option value="all">Все фракции</option>
+              {mine && <option value="mine">Моя фракция</option>}
+              <option value="heads">С лидером</option>
+              <option value="vacant">Без лидера</option>
+              <option value="staff">С сотрудниками</option>
+              <option value="online" disabled={!synced}>
+                На смене
+              </option>
+            </select>
+          </div>
           {!match.length && (
-            <button className="soft" onClick={() => filter("")}>
+            <button
+              className="soft"
+              onClick={() => {
+                filter("");
+                setScope("all");
+              }}
+            >
               Ничего не найдено · Сбросить поиск
             </button>
           )}

@@ -1,5 +1,16 @@
-import { useEffect, useState } from "react";
-import { Crown, Copy, ChevronRight, Gift, Medal } from "lucide-react";
+import { ask } from "./Glass";
+import { useEffect, useState, useLayoutEffect, useRef } from "react";
+import { Portrait, Sheet, Segments, Empty } from "./Glass";
+import {
+  Clock3,
+  ArrowUpRight,
+  Trophy,
+  Crown,
+  Copy,
+  ChevronRight,
+  Gift,
+  Medal,
+} from "lucide-react";
 
 const money = (n) =>
   (n / 100).toLocaleString("ru-RU", {
@@ -23,7 +34,7 @@ const status = {
   rejected: "Отклонено",
   active: "На смене",
 };
-const fieldData = (e) => Object.fromEntries(new FormData(e.currentTarget));
+
 const stamp = (s) =>
   new Date(s).toLocaleString("ru", {
     day: "2-digit",
@@ -57,8 +68,9 @@ export function Forms({ d, send, busy }) {
             <button
               disabled={busy}
               className="soft"
-              onClick={() =>
-                confirm("Отозвать заявку?") && send("cancel_form", { id: a.id })
+              onClick={async () =>
+                (await ask("Отозвать заявку?")) &&
+                send("cancel_form", { id: a.id })
               }
             >
               Отозвать заявку
@@ -73,11 +85,15 @@ export function Forms({ d, send, busy }) {
           <details>
             <summary>Запросить отпуск</summary>
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
+                const source = e.currentTarget;
                 send(
                   "vacation",
-                  { ...fieldData(e), id: d.me.faction },
+                  {
+                    ...Object.fromEntries(new FormData(source)),
+                    id: d.me.faction,
+                  },
                   e.currentTarget,
                 );
               }}
@@ -125,7 +141,7 @@ export function Review({ d, send, busy }) {
                 Опыт · {a.experience}
               </p>
               <a href={a.contact} target="_blank" rel="noreferrer">
-                Профиль для связи ↗
+                Профиль для связи <ArrowUpRight size={15} />
               </a>
             </>
           ) : (
@@ -138,30 +154,47 @@ export function Review({ d, send, busy }) {
             "Собственную заявку рассматривает другой руководитель"
           ) : (
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
+                const source = e.currentTarget;
                 let decision = (
                   e.nativeEvent as SubmitEvent
-                ).submitter.getAttribute("value");
+                ).submitter?.getAttribute("value");
+                const reason = e.currentTarget.elements.namedItem(
+                  "note",
+                ) as HTMLInputElement;
+                if (decision === "rejected" && !reason.value.trim()) {
+                  reason.setCustomValidity("Укажите причину отказа");
+                  reason.reportValidity();
+                  return;
+                }
                 if (
                   decision &&
-                  confirm(
+                  (await ask(
                     (decision === "approved" ? "Одобрить" : "Отклонить") +
                       " заявку " +
                       a.nick +
                       "?",
-                  )
+                  ))
                 )
-                  send("decide", { ...fieldData(e), id: a.id, decision });
+                  send("decide", {
+                    ...Object.fromEntries(new FormData(source)),
+                    id: a.id,
+                    decision,
+                  });
               }}
             >
-              <input
-                name="note"
-                maxLength={500}
-                placeholder="Комментарий к решению"
-              />
+              <label>
+                Комментарий к решению
+                <input
+                  name="note"
+                  onInput={(e) => e.currentTarget.setCustomValidity("")}
+                  maxLength={500}
+                  placeholder="Для отказа укажите причину"
+                />
+              </label>
               <div className="flex">
-                <button disabled={busy} value="approved">
+                <button disabled={busy} value="approved" formNoValidate>
                   Одобрить
                 </button>
                 <button disabled={busy} className="danger" value="rejected">
@@ -176,7 +209,7 @@ export function Review({ d, send, busy }) {
   );
 }
 const signals = {
-  setup: "Облачный наблюдатель ожидает настройки",
+  setup: "Ожидаем подключения Roblox",
   wrong: "ID наблюдателя не совпадает",
   waiting: "Ожидаем первую проверку",
   disconnected: "Наблюдатель не в сети",
@@ -198,6 +231,17 @@ function statusOf(d) {
     return "disconnected";
   return !d.me.faction ? "unassigned" : d.monitor?.status || "waiting";
 }
+function useSessionClock(d) {
+  const [, tick] = useState(0);
+  const running = d.monitor?.status === "hamburg";
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) tick((n) => n + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+}
 function liveClock(d, shift) {
   if (
     !shift?.automatic ||
@@ -217,6 +261,7 @@ function liveClock(d, shift) {
   return new Date(seconds * 1000).toISOString().slice(11, 19);
 }
 export function SessionSummary({ d }) {
+  useSessionClock(d);
   const mode = statusOf(d),
     on = mode === "hamburg",
     clock = liveClock(
@@ -229,13 +274,16 @@ export function SessionSummary({ d }) {
   );
   return (
     <>
-      <small>Текущий цикл · 8 дней</small>
-      <h1 className="hours">
-        {history ? duration(seconds) : "Нет учтённых сессий"}
-      </h1>
-      <p>
-        Прогноз зарплаты · <b>{history ? money(d.forecast) : "—"}</b>
-      </p>
+      <div className="metrics">
+        <div>
+          <small>За цикл</small>
+          <b>{history ? duration(seconds) : "—"}</b>
+        </div>
+        <div>
+          <small>Прогноз зарплаты</small>
+          <b>{history ? money(d.forecast) : "—"}</b>
+        </div>
+      </div>
       <div
         className={
           "monitor " + (on ? "online" : mode === "away" ? "idle" : "paused")
@@ -283,15 +331,16 @@ export function Tracking({ d, go, setup }) {
         ) : mode === "vacation" ? (
           <p>Учёт возобновится после отпуска.</p>
         ) : (
-          <p>
-            Ожидаем данные от наблюдателя сервера. Уже учтённое время сохранено.
-          </p>
+          <p>Учёт приостановлен. Уже подтверждённое время сохранено.</p>
         )}
-        <small>
-          Считаем присутствие в Emergency Hamburg по видимому статусу Roblox. Он
-          не подтверждает конкретный приватный сервер или активность за
-          клавиатурой.
-        </small>
+        <details>
+          <summary>Как учитывается время</summary>
+          <small>
+            Считаем присутствие в Emergency Hamburg по видимому статусу Roblox.
+            Он не подтверждает конкретный приватный сервер или активность за
+            клавиатурой.
+          </small>
+        </details>
       </article>
       {d.me.role === "owner" && (
         <button className="soft" onClick={setup}>
@@ -323,7 +372,7 @@ export function Observer({ d }) {
             target="_blank"
             rel="noopener noreferrer"
           >
-            ChernihivRP_Tracker ↗
+            ChernihivRP_Tracker <ArrowUpRight size={15} />
           </a>
         </p>
         <small>
@@ -385,14 +434,18 @@ export function Observer({ d }) {
   );
 }
 export function ShiftList({ d }) {
+  useSessionClock(d);
   return (
     <section>
-      <h2>Сессии за цикл</h2>
+      <h2>
+        <Clock3 size={20} />
+        Сессии за цикл
+      </h2>
       {!d.shifts?.length && (
-        <p>После первого обнаруженного входа здесь появится сессия.</p>
+        <Empty>Здесь появятся смены после первого подтверждённого входа</Empty>
       )}
       {d.shifts?.map((x) => (
-        <article key={x.id}>
+        <article className="session" key={x.id}>
           <div className="row">
             <b>
               {x.name} · №{x.id}
@@ -426,13 +479,6 @@ export function ShiftList({ d }) {
         баланс раз в 8 дней.
       </small>
     </section>
-  );
-}
-function Avatar({ x }) {
-  return x.avatar ? (
-    <img className="face" alt="" src={x.avatar} />
-  ) : (
-    <span className="face">{x.nick?.slice(0, 1)}</span>
   );
 }
 export function Ranking({ d }) {
@@ -475,23 +521,59 @@ export function Ranking({ d }) {
       clearTimeout(timer);
     };
   }, []);
-  const row = (x, mine = false) => {
-    const place = mode === "hours" ? x.hours_rank : x.money_rank,
-      active = selected === (mine ? "me" : x.nick);
+  const list = useRef<HTMLDivElement>(null),
+    positions = useRef(new Map());
+  const rows = rank?.[mode] || [];
+  useLayoutEffect(() => {
+    const next = new Map();
+    list.current
+      ?.querySelectorAll<HTMLElement>("[data-player]")
+      .forEach((node) => {
+        const key = node.dataset.player,
+          x = node.offsetLeft,
+          y = node.offsetTop,
+          old = positions.current.get(key);
+        if (
+          old &&
+          (old.x !== x || old.y !== y) &&
+          !matchMedia("(prefers-reduced-motion: reduce)").matches
+        )
+          node.animate(
+            [
+              {
+                transform:
+                  "translate(" + (old.x - x) + "px," + (old.y - y) + "px)",
+              },
+              { transform: "translate(0,0)" },
+            ],
+            { duration: 420, easing: "cubic-bezier(.22,.74,.15,1)" },
+          );
+        next.set(key, { x, y });
+      });
+    positions.current = next;
+  }, [rank, mode]);
+  const current =
+    selected === "_self" ? rank?.mine : rows.find((x) => x.nick === selected);
+  function row(x, mine = false) {
+    const place = mode === "hours" ? x.hours_rank : x.money_rank;
+    const score = mode === "hours" ? duration(x.seconds || 0) : money(x.amount);
     return (
-      <div className={mine ? "personal" : "score"} key={x.nick}>
+      <div
+        key={x.nick}
+        data-player={x.nick}
+        className={(mine ? "personal" : "score") + " place" + place}
+      >
         <button
-          className={"rankrow place" + place}
+          className="rankrow"
           onClick={() => {
-            S(active ? "" : mine ? "me" : x.nick);
+            S(mine ? "_self" : x.nick);
             C("");
           }}
         >
           <span className="place">
-            {place <= 3 ? <Crown size={19} /> : null}
-            {place}
+            {place <= 3 && <Crown size={18} />} {place}
           </span>
-          <Avatar x={x} />
+          <Portrait x={x} />
           <div>
             <b>{mine ? "Твоё место" : x.nick}</b>
             <small>
@@ -499,69 +581,75 @@ export function Ranking({ d }) {
               {x.badges?.map((v) => v.split(" ")[0]).join(" ")}
             </small>
           </div>
-          <b>
-            {mode === "hours"
-              ? x.seconds
-                ? duration(x.seconds)
-                : "—"
-              : money(x.amount)}
-          </b>
+          <b>{score}</b>
           <ChevronRight size={15} />
         </button>
-        {active && (
-          <article>
-            <b>
-              {x.nick} · {x.position || "Нет должности"}
-            </b>
-            <p>
-              {x.faction} · За всё время {duration(x.lifetime)}
-            </p>
-            <p>{x.badges?.join(" · ")}</p>
-            <button
-              className="soft compact"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(x.nick);
-                  C("Ник скопирован");
-                } catch {
-                  C("Выделите ник для копирования");
-                }
-              }}
-            >
-              <Copy size={14} /> {copied || "Скопировать ник"}
-            </button>
-          </article>
-        )}
       </div>
     );
-  };
+  }
   return (
-    <section className="full leaders">
+    <div className="full leaders">
       <div className="row">
-        <h2>Топ-10</h2>
-        <div className="tabs">
-          <button
-            className={mode === "hours" ? "on" : ""}
-            onClick={() => H("hours")}
-          >
-            По часам
-          </button>
-          <button
-            className={mode === "money" ? "on" : ""}
-            onClick={() => H("money")}
-          >
-            По деньгам
-          </button>
-        </div>
+        <h1>
+          <Trophy size={25} /> Топ-10
+        </h1>
+        <Segments
+          labels={["По часам", "По деньгам"]}
+          value={mode === "hours" ? 0 : 1}
+          choose={(i) => H(i ? "money" : "hours")}
+        />
       </div>
       <p>
         {mode === "hours"
-          ? "Подтверждённое время · текущие 8 дней"
-          : "Текущий баланс · €"}
+          ? "Подтверждённое время за текущий цикл"
+          : "Текущий баланс в евро"}
       </p>
-      {rank?.[mode]?.map((x) => row(x))}
+      <div className="board" ref={list}>
+        {rows.map((x) => row(x))}
+      </div>
+      {!rows.length && <Empty>Пока нет участников</Empty>}
       {rank?.mine && row(rank.mine, true)}
-    </section>
+      {current && (
+        <Sheet title="Карточка сотрудника" close={() => S("")}>
+          <article className="line">
+            <Portrait x={current} />
+            <div>
+              <b>{current.nick}</b>
+              <small>
+                {current.faction || "Без фракции"} ·{" "}
+                {current.position || "Нет должности"}
+              </small>
+            </div>
+          </article>
+          <div className="metrics">
+            <div>
+              <small>За цикл</small>
+              <b>{duration(current.seconds || 0)}</b>
+            </div>
+            <div>
+              <small>За всё время</small>
+              <b>{duration(current.lifetime || 0)}</b>
+            </div>
+          </div>
+          {current.badges?.map((v) => (
+            <p key={v}>{v}</p>
+          ))}
+          <button
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(current.nick);
+                C("Ник скопирован");
+              } catch {
+                C("Выделите ник вручную");
+              }
+            }}
+          >
+            <Copy size={17} />
+            {copied || "Скопировать ник"}
+          </button>
+        </Sheet>
+      )}
+    </div>
   );
 }
 export function Club({ d, send, busy }) {
@@ -620,17 +708,6 @@ export function Club({ d, send, busy }) {
           ),
         )}
       </section>
-      <section className="full">
-        <details>
-          <summary>Уведомления · {d.notices?.length || 0}</summary>
-          {d.notices?.map((x) => (
-            <article key={x.id}>
-              <small>{stamp(x.posted)}</small>
-              {x.msg}
-            </article>
-          ))}
-        </details>
-      </section>
     </>
   );
 }
@@ -668,10 +745,16 @@ export function Department({ d, busy, send }) {
               <>
                 {f && (
                   <form
-                    onSubmit={(e) => {
+                    onSubmit={async (e) => {
                       e.preventDefault();
-                      if (confirm("Изменить звание " + x.nick + "?"))
-                        send("rankup", { target, id: Number(fieldData(e).id) });
+                      const source = e.currentTarget;
+                      if (await ask("Изменить звание " + x.nick + "?"))
+                        send("rankup", {
+                          target,
+                          id: Number(
+                            Object.fromEntries(new FormData(source)).id,
+                          ),
+                        });
                     }}
                   >
                     <select aria-label="Звание" name="id">
@@ -685,22 +768,27 @@ export function Department({ d, busy, send }) {
                   </form>
                 )}
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
+                    const source = e.currentTarget;
                     const op = (
                       e.nativeEvent as SubmitEvent
-                    ).submitter.getAttribute("value");
+                    ).submitter?.getAttribute("value");
                     if (
                       op &&
-                      confirm(
+                      (await ask(
                         (op === "ban"
                           ? "Закрыть доступ и снять права у "
                           : "Вынести выговор ") +
                           x.nick +
                           "?",
-                      )
+                      ))
                     )
-                      send(op, { ...fieldData(e), target }, e.currentTarget);
+                      send(
+                        op,
+                        { ...Object.fromEntries(new FormData(source)), target },
+                        source,
+                      );
                   }}
                 >
                   <input
@@ -726,8 +814,8 @@ export function Department({ d, busy, send }) {
             {x.blocked && (
               <button
                 disabled={busy}
-                onClick={() =>
-                  confirm("Открыть доступ " + x.nick + "?") &&
+                onClick={async () =>
+                  (await ask("Открыть доступ " + x.nick + "?")) &&
                   send("unban", { target })
                 }
               >

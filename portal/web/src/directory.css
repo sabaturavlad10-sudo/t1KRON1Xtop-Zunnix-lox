@@ -10,11 +10,7 @@
   overflow: hidden;
   padding: 24px;
 }
-.deptHero .land {
-  height: 100%;
-  width: 72%;
-}
-.deptHero > div {
+.deptHero > div:not(.land) {
   position: relative;
   text-shadow: 0 2px 6px #051427;
 }
@@ -36,25 +32,6 @@
 }
 .deptHero .line svg:last-child {
   margin-left: 10px;
-}
-.deptNav {
-  display: flex;
-  padding: 4px;
-  border-radius: 16px;
-  background: #081727ac;
-  border: 1px solid #ace9ff23;
-}
-.deptNav button {
-  flex: 1;
-  background: none;
-  color: #b1ccdf;
-  padding: 11px 2px;
-  font-size: 14px;
-}
-.deptNav [aria-pressed="true"] {
-  background: #69dcc21c;
-  color: #8ef7dc;
-  box-shadow: inset 0 0 0 1px #8cf7df35;
 }
 .findDept {
   position: relative;
@@ -196,7 +173,7 @@ article .heads {
     font-size: 12px;
   }
   .deptHero .land {
-    opacity: 0.55;
+    background-position: 74% center;
   }
   .deptHero .line svg:last-child {
     margin-left: 1px;
@@ -209,5 +186,87 @@ article .heads {
   }
   .deptNav button {
     font-size: 13px;
+  }
+}
+
+.directorySearch {
+  display: grid;
+  grid-template-columns: 1fr minmax(170px, 24%);
+  gap: 10px;
+}
+.deptHero {
+  min-height: 152px;
+  display: grid;
+  align-content: center;
+}
+.deptHero h2 {
+  font-size: 29px;
+  font-weight: 800;
+}
+.deptName .crest {
+  width: 50px;
+  height: 50px;
+  border-radius: 17px;
+  background: color-mix(in srgb, var(--tint) 11%, transparent);
+  box-shadow: inset 0 1px color-mix(in srgb, var(--tint) 32%, transparent);
+}
+.dept {
+  border-radius: var(--r);
+  border-color: color-mix(in srgb, var(--tint) 23%, transparent);
+}
+.dept .deptName {
+  gap: 12px;
+}
+.dept .heads {
+  min-height: 28px;
+}
+.dept .deptData {
+  background: #0313214f;
+  padding: 14px 0;
+}
+.dept .deptData b {
+  font-size: 17px;
+  margin-top: 3px;
+}
+.dept .deptData div:last-child b {
+  color: var(--tint);
+}
+.dept > button:not(.soft) {
+  background: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--tint) 95%, white),
+    color-mix(in srgb, var(--tint) 82%, #6ca3ff)
+  );
+}
+.dept details {
+  background: none;
+}
+.dept details li {
+  padding: 5px;
+  color: #cde2ff;
+}
+.enroll label {
+  font-size: 14px;
+}
+.directorySearch .findDept input {
+  margin: 0;
+  font-size: 16px;
+}
+@media (max-width: 550px) {
+  .directorySearch {
+    grid-template-columns: 1fr;
+  }
+  .deptNav button {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .deptHero h2 {
+    font-size: 23px;
+  }
+  .directorySearch .findDept input::placeholder {
+    font-size: 13px;
+  }
+  .deptHero {
+    min-height: 132px;
   }
 }

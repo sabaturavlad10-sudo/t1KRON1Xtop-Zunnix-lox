@@ -499,6 +499,8 @@ async def rankings(req: Request):
 async def api(op: str, req: Request, body: Input):
     uid = await identity(req)
     prefix = "https://evidence.invalid/"
+    if op == "decide" and body.decision == "rejected" and not body.note:
+        raise HTTPException(422, "Укажите причину отказа")
     if op == "evidence":
         state = await rpc(uid, "state")
         if not any(

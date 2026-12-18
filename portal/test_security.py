@@ -46,3 +46,17 @@ class Security(IsolatedAsyncioTestCase):
         self.assertFalse(
             any(getattr(r, "path", "").startswith("/observer") for r in app.routes)
         )
+
+    async def test_decline_requires_reason(self):
+        import uuid
+        from main import api, Input
+
+        data = Input(key=uuid.uuid4(), decision="rejected", id=4, note="   ")
+        with (
+            patch("main.identity", new_callable=AsyncMock, return_value=7),
+            patch("main.rpc", new_callable=AsyncMock) as rpc,
+        ):
+            with self.assertRaises(HTTPException) as error:
+                await api("decide", None, data)
+            self.assertEqual(error.exception.status_code, 422)
+            rpc.assert_not_called()
