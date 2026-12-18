@@ -12,9 +12,16 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
             if r.url.host == "users.roblox.com":
                 return httpx.Response(200, json={"id": TRACKER_ID})
             if r.url.host == "friends.roblox.com":
-                return httpx.Response(200, json={"data": [
-                    {"id": 2, "status": 1}, {"id": 3, "status": "Friends"},
-                    {"id": 4, "status": "RequestReceived"}]})
+                return httpx.Response(
+                    200,
+                    json={
+                        "data": [
+                            {"id": 2, "status": 1},
+                            {"id": 3, "status": "Friends"},
+                            {"id": 4, "status": "RequestReceived"},
+                        ]
+                    },
+                )
             self.assertNotIn(b"4", r.content)
             self.assertEqual(
                 str(r.url), "https://presence.roblox.com/v1/presence/users"
@@ -41,6 +48,7 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args[1], "cloud_sample")
         self.assertEqual(args[2]["signals"]["2"]["state"], "hamburg")
         self.assertEqual(args[2]["signals"]["3"]["state"], "hidden")
+        self.assertEqual(args[2]["signals"]["4"]["state"], "not_friends")
         self.assertNotIn("sample-instance", str(args))
         self.assertEqual(classify(dict(userPresenceType=0)), {"state": "away"})
         self.assertEqual(
@@ -80,8 +88,11 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
         def fake(r):
             if r.url.host == "friends.roblox.com":
                 return httpx.Response(200, json={"data": [{"id": 2, "status": 1}]})
-            payload = ({"id": TRACKER_ID} if r.url.host == "users.roblox.com"
-                       else {"userPresences": []})
+            payload = (
+                {"id": TRACKER_ID}
+                if r.url.host == "users.roblox.com"
+                else {"userPresences": []}
+            )
             return httpx.Response(200, json=payload)
 
         rpc = AsyncMock(return_value={"ids": [2], "nonce": "sample"})
@@ -103,11 +114,22 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
 
     async def test_only_incoming(self):
         from friend_links import read_relations
-        for raw, expected in [(3, "incoming"), ("RequestReceived", "incoming"),
-                              (2, "other"), (1, "friends"), (True, None), (90, None)]:
-            async with httpx.AsyncClient(transport=httpx.MockTransport(
-                lambda req: httpx.Response(200, json={"data": [{"id": 9, "status": raw}]})
-            )) as client:
+
+        for raw, expected in [
+            (3, "incoming"),
+            ("RequestReceived", "incoming"),
+            (2, "other"),
+            (1, "friends"),
+            (True, None),
+            (90, None),
+        ]:
+            async with httpx.AsyncClient(
+                transport=httpx.MockTransport(
+                    lambda req: httpx.Response(
+                        200, json={"data": [{"id": 9, "status": raw}]}
+                    )
+                )
+            ) as client:
                 if expected:
                     self.assertEqual((await read_relations(client, [9]))[9], expected)
                 else:

@@ -27,7 +27,7 @@ class Auth(unittest.TestCase):
             )
 
         with patch("main.TELEGRAM_KEY", key.public_key()):
-            for age in (0, 4000):
+            for age in (0, 4000, -180):
                 d = dict(
                     auth_date=str(int(time.time()) - age), user=json.dumps({"id": 42})
                 )

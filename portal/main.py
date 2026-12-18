@@ -22,6 +22,7 @@ import httpx
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Update, WebAppInfo
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
@@ -56,7 +57,18 @@ def authenticate(raw, token):
     try:
         if len(raw) > 8192:
             raise ValueError
-        pairs = parse_qsl(raw, strict_parsing=True, max_num_fields=40)
+        pairs = parse_qsl(
+            raw,
+            strict_parsing=True,
+            max_num_fields=40,
+            errors="strict",
+            keep_blank_values=True,
+        )
+        if any(
+            not re.fullmatch(r"[a-zA-Z0-9_]+", k) or "\n" in v or "\r" in v
+            for k, v in pairs
+        ):
+            raise ValueError
         d = dict(pairs)
         if len(d) != len(pairs):
             raise ValueError
@@ -72,6 +84,8 @@ def authenticate(raw, token):
             raise ValueError
         # A leaked bot token alone must not allow forging a Mini App identity.
         signed = d.pop("signature")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{86}(?:==)?", signed):
+            raise ValueError
         bot_id = token.split(":", 1)[0]
         message = bot_id + ":WebAppData\n" + "\n".join(f"{k}={d[k]}" for k in sorted(d))
         TELEGRAM_KEY.verify(
@@ -79,7 +93,7 @@ def authenticate(raw, token):
             message.encode(),
         )
         uid = json.loads(d["user"])["id"]
-        if type(uid) != int or uid <= 0:
+        if type(uid) is not int or not 0 < uid < 2**53:
             raise ValueError
         return uid
     except (InvalidSignature, KeyError, ValueError, TypeError, OverflowError):
@@ -148,10 +162,24 @@ async def rpc(uid, op, p=None):
     return res.json()
 
 
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, exc):
+    # Do not echo arbitrary request content or credentials to clients.
+    return JSONResponse({"detail": "Проверьте значения полей"}, 422)
+
+
 @app.middleware("http")
 async def guard(req: Request, call_next):
     try:
         if req.method == "POST":
+            if len(req.headers.getlist("x-telegram")) > 1:
+                return JSONResponse({"detail": "Повторный заголовок Telegram"}, 400)
+            if (
+                req.url.path.startswith("/api/")
+                and req.headers.get("content-type", "").split(";")[0].strip().lower()
+                != "application/json"
+            ):
+                return JSONResponse({"detail": "Требуется JSON"}, 415)
             if not req.headers.get("content-length", "").isdigit() or int(
                 req.headers["content-length"]
             ) > (8388608 if req.url.path == "/upload" else 65536):
@@ -398,6 +426,7 @@ async def identity(req: Request):
         try:
             uid = authenticate(raw, env["BOT_TOKEN"])
         except HTTPException:
+            await limit(private_key("auth-failure", req.client.host), 30, 60)
             await alert("Неверная подпись или срок Telegram")
             raise
     else:
@@ -461,12 +490,16 @@ async def upload(req: Request):
     )
     if r.is_error:
         raise HTTPException(502, "Загрузка не удалась")
+    await redis.set(private_key("uploaded", path), 1, ex=86400)
     return {"proof": "https://evidence.invalid/" + path}
 
 
 @app.post("/live/rank")
 async def rankings(req: Request):
     uid = await identity(req)
+    await limit(f"rank:{uid}", 12, 60)
+    if len(rank_listeners) >= 180:
+        raise HTTPException(429, "Обновление рейтинга приостановлено")
     first = await rpc(uid, "rank")
 
     async def stream():
@@ -475,7 +508,6 @@ async def rankings(req: Request):
         try:
             last = first
             yield json.dumps(first) + "\n"
-            event.set()
             until = time.monotonic() + 120
             while time.monotonic() < until:
                 try:
@@ -495,12 +527,95 @@ async def rankings(req: Request):
     )
 
 
+FIELDS = {
+    "state": "",
+    "tracker_check": "",
+    "challenge": "note",
+    "verify": "",
+    "search_people": "note",
+    "evidence": "proof",
+    "report": "minutes note proof",
+    "withdraw": "amount",
+    "bonus": "target amount note",
+    "cash": "amount note",
+    "process": "id decision note",
+    "review": "id decision note amount",
+    "check": "id decision note",
+    "apply": "id age experience contact note",
+    "vacation": "id first_day last_day note",
+    "decide": "id decision note",
+    "cancel_form": "id",
+    "link_cancel": "id",
+    "link_decide": "id decision note",
+    "staff": "target id note",
+    "dismiss": "target",
+    "access": "target role",
+    "broadcast": "id note",
+    "faction": "id note amount decision",
+    "festive": "decision",
+    "rankup": "id target",
+    "claim": "id",
+    "warn": "target note",
+    "ban": "target note",
+    "unban": "target",
+}
+
+
+def validate_operation(op, body):
+    if op not in FIELDS:
+        raise HTTPException(404)
+    if body.model_fields_set - {"key"} - set(FIELDS[op].split()):
+        raise HTTPException(422, "Лишние поля операции")
+    if op in ("decide", "link_decide", "review", "check", "process", "festive"):
+        if body.decision not in ("approved", "rejected") and not (
+            op == "process" and body.decision == "paid"
+        ):
+            raise HTTPException(422, "Выберите решение")
+        if op != "festive" and body.decision == "rejected" and not body.note:
+            raise HTTPException(422, "Укажите причину отказа")
+    if op == "withdraw" and (body.amount or 0) < 1500000:
+        raise HTTPException(422, "Минимум для вывода — 15 000 €")
+    if op in ("cash", "bonus") and (not body.amount or not body.note):
+        raise HTTPException(422, "Укажите ненулевую сумму и причину")
+    if (
+        op == "review"
+        and body.amount
+        and (body.amount < 0 or body.decision != "approved")
+    ):
+        raise HTTPException(422, "Проверьте премию")
+    if op == "report" and (
+        len(body.note or "") < 10 or not body.proof or not body.minutes
+    ):
+        raise HTTPException(
+            422, "Нужны описание от 10 символов, минуты и доказательство"
+        )
+    if op == "faction" and (
+        body.amount is None
+        or not 0 <= body.amount <= 100000000
+        or not 2 <= len(body.note or "") <= 60
+        or body.decision not in (None, "archive")
+        or (body.decision == "archive" and not body.id)
+    ):
+        raise HTTPException(422, "Проверьте название и ставку фракции")
+
+
 @app.post("/api/{op}")
 async def api(op: str, req: Request, body: Input):
     uid = await identity(req)
     prefix = "https://evidence.invalid/"
-    if op == "decide" and body.decision == "rejected" and not body.note:
-        raise HTTPException(422, "Укажите причину отказа")
+    validate_operation(op, body)
+    if op == "tracker_check":
+        from friend_links import diagnose
+
+        await limit(f"tracker-check:{uid}", 2, 60)
+        me = (await rpc(uid, "state")).get("me") or {}
+        if me.get("role") != "owner" or not me.get("roblox"):
+            raise HTTPException(403, "Только владелец")
+        try:
+            async with asyncio.timeout(22):
+                return await diagnose(me["roblox"])
+        except TimeoutError:
+            raise HTTPException(504, "Roblox не ответил вовремя") from None
     if op in ("link_cancel", "link_decide", "search_people"):
         await limit(f"portal:{uid}:{op}", 50 if op == "search_people" else 10, 60)
         if op == "search_people":
@@ -508,13 +623,18 @@ async def api(op: str, req: Request, body: Input):
         payload = {"id": body.id, "note": body.note, "decision": body.decision}
         if op == "link_decide" and body.decision == "approved":
             from friend_links import relations
+
             rid = (await rpc(uid, "link_check", {"id": body.id}))["rid"]
             try:
                 status = (await relations([rid]))[rid]
             except Exception:
-                raise HTTPException(503, "Roblox недоступен. Привязка не выполнена.") from None
+                raise HTTPException(
+                    503, "Roblox недоступен. Привязка не выполнена."
+                ) from None
             if status != "friends":
-                raise HTTPException(409, "Сначала примите запрос в Roblox под аккаунтом трекера")
+                raise HTTPException(
+                    409, "Сначала примите запрос в Roblox под аккаунтом трекера"
+                )
             payload.update(target=rid, relation=status)
         return await rpc(uid, op, payload)
     if op == "evidence":
@@ -538,12 +658,16 @@ async def api(op: str, req: Request, body: Input):
         if r.is_error:
             raise HTTPException(404, "Скриншот недоступен")
         return {"url": base + r.json()["signedURL"]}
-    if (
-        body.proof
-        and body.proof.startswith(prefix)
-        and not body.proof.startswith(prefix + str(uid) + "/")
-    ):
-        raise HTTPException(403)
+    if op == "report" and body.proof.lower().startswith(prefix):
+        if not re.fullmatch(
+            r"https://evidence[.]invalid/" + str(uid) + r"/[0-9a-f]{36}[.]jpg",
+            body.proof,
+        ):
+            raise HTTPException(403)
+        if not await redis.exists(private_key("uploaded", body.proof[len(prefix) :])):
+            raise HTTPException(
+                409, "Не удалось подтвердить загрузку. Прикрепите файл повторно."
+            )
     if op in (
         "apply",
         "cancel_form",

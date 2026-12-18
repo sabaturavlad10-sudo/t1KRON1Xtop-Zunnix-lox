@@ -209,6 +209,8 @@ export function Review({ d, send, busy }) {
   );
 }
 const signals = {
+  rest: "Пауза после 12 часов",
+  not_friends: "Трекер не видит дружбу",
   setup: "Ожидаем подключения Roblox",
   wrong: "ID наблюдателя не совпадает",
   waiting: "Ожидаем первую проверку",
@@ -321,6 +323,23 @@ export function Tracking({ d, go, setup }) {
             Учёт включён. Если вы уже играете, проверьте, кому виден ваш статус
             Roblox.
           </p>
+        ) : mode === "rest" ? (
+          <p>
+            Выйдите из игры и дождитесь подтверждённого выхода. Следующий вход
+            начнёт новую смену.
+          </p>
+        ) : mode === "not_friends" ? (
+          <p>
+            Проверьте дружбу с{" "}
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href="https://www.roblox.com/users/12214958913/profile"
+            >
+              ChernihivRP_Tracker ↗
+            </a>
+            . Пока дружба не подтверждена, время не начисляется.
+          </p>
         ) : mode === "hidden" ? (
           <p>
             Для автоучёта наблюдатель должен видеть название игры в Roblox.
@@ -350,7 +369,17 @@ export function Tracking({ d, go, setup }) {
     </>
   );
 }
-export function Observer({ d }) {
+export function Observer({ d, post }) {
+  const [probe, update] = useState<any>(null);
+  async function checkTracker() {
+    update({ loading: true });
+    try {
+      const data = await post("tracker_check");
+      update({ ...data, at: new Date().toLocaleTimeString("ru") });
+    } catch (error) {
+      update({ error: error.message });
+    }
+  }
   const { health = "setup", last, account } = d.monitor || {};
   return (
     <>
@@ -380,11 +409,49 @@ export function Observer({ d }) {
             ? "Подтверждённый ID · " + account
             : "Ожидаемый ID · 12214958913"}
         </small>
+        <article>
+          <small>Личная проверка · {d.me.nick}</small>
+          <button
+            type="button"
+            disabled={probe?.loading}
+            onClick={checkTracker}
+          >
+            {probe?.loading ? "Проверяем…" : "Проверить подключение"}
+          </button>
+          <div role="status">
+            {probe?.error}
+            {probe?.at && (
+              <>
+                <p>
+                  Дружба ·{" "}
+                  {{
+                    friends: "подтверждена",
+                    incoming: "ожидает принятия",
+                    other: "не подтверждена",
+                    setup: "нет ключа или сессии",
+                    auth: "отказ в доступе",
+                  }[probe.friendship] ||
+                    signals[probe.friendship] ||
+                    signals.unknown}
+                </p>
+                <p>
+                  Игра ·{" "}
+                  {probe.presence === "waiting"
+                    ? "нужно подтверждение дружбы"
+                    : probe.presence === "setup"
+                      ? "нет авторизации Presence"
+                      : signals[probe.presence] || signals.unknown}
+                </p>
+                <small>Проверено в {probe.at} · без записи смены</small>
+              </>
+            )}
+          </div>
+        </article>
         {health === "setup" && (
           <p>
-            Авторизация не настроена. Проверьте наличие и формат файла
-            observer.session в Render. Дружба в Roblox даёт видимость игры, но
-            не авторизует сервер.
+            Проверка дружбы поддерживает ключ ROBLOX_FRIENDS_KEY. Для Presence
+            требуется отдельная авторизация наблюдателя в Render. Без неё
+            начисления приостановлены.
           </p>
         )}
         {health === "wrong" && (
@@ -502,6 +569,10 @@ export function Ranking({ d }) {
           body: "{}",
           signal: ctrl.signal,
         });
+        if (r.status === 401) {
+          window.dispatchEvent(new Event("portal-expired"));
+          return;
+        }
         if (!r.ok) throw Error();
         const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
         let buf = "";

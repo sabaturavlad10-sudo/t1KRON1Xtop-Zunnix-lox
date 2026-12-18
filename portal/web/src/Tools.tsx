@@ -339,7 +339,12 @@ export function Credential({ d, money }) {
               />
             </div>
             <small>
-              Трекер · {d.monitor?.health === "ok" ? "на связи" : "нет сигнала"}
+              Трекер ·{" "}
+              {d.monitor?.status === "not_friends"
+                ? "нужна дружба"
+                : d.monitor?.health === "ok"
+                  ? "на связи"
+                  : "нет сигнала"}
             </small>
             <button
               className="soft"

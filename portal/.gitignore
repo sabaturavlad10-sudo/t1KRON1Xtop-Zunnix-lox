@@ -11,3 +11,12 @@ dist/
 *.pyc
 
 *.session
+
+*.session.*
+*.p12
+*.pfx
+*.har
+*.dump
+.envrc
+playwright-report/
+test-results/

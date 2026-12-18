@@ -236,7 +236,7 @@ export function Factions({ post, d, send, busy, children, manage }) {
             />
           </label>
           <small>
-            Анкету увидят владелец и лидеры {active.name}. Не указывайте
+            Анкету увидят администрация и лидеры {active.name}. Не указывайте
             настоящее имя или адрес. Решение придёт в Telegram.
           </small>
           <button disabled={busy}>Отправить анкету</button>

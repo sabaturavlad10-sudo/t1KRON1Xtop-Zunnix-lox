@@ -83,8 +83,13 @@ export function Confirmation() {
   const [action, set] = useState<any>(null);
   useEffect(() => {
     const open = (e: any) => set(e.detail);
+    const clear = () => set(null);
+    window.addEventListener("portal-expired", clear);
     window.addEventListener("portal-confirm", open);
-    return () => window.removeEventListener("portal-confirm", open);
+    return () => {
+      window.removeEventListener("portal-confirm", open);
+      window.removeEventListener("portal-expired", clear);
+    };
   }, []);
   if (!action) return null;
   const finish = (yes) => {
@@ -304,6 +309,7 @@ export function Management({ panels, view, choose, d }) {
     window.scrollTo(0, 0);
   };
   const counts = {
+    Автоучёт: d.links?.filter((x) => x.stage === "review").length,
     Заявки: d.pending?.length,
     Проверки: (d.work?.length || 0) + (d.inbox?.length || 0),
     Финансы: d.queue?.length,

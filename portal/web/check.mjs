@@ -411,6 +411,62 @@ try {
     await call(56, "decide", { id: pendingAdmin.id, decision: "approved" });
     assert.equal(await count(), before + 1);
   }
+  {
+    await sql("reset role");
+    await sql(fs.readFileSync("../sql/011_attendance_guards.sql", "utf8"));
+    await sql("set role service_role");
+    for (const op of [
+      "cloud_sample",
+      "cloud_roster",
+      "cloud_status",
+      "tick",
+      "link_sample",
+      "start",
+      "stop",
+    ])
+      await assert.rejects(call(50, op));
+    await assert.rejects(call(0, "cloud_sample", { account: 123 }));
+    await assert.rejects(
+      call(1, "process", { decision: "rejected", id: 2 }),
+      /причину/,
+    );
+    const ping = async (state) => {
+      await sql(
+        "reset role;update eh.observer set issued=null where singleton;set role service_role",
+      );
+      const roster = await call(0, "cloud_roster");
+      assert(roster.ids.includes(5050));
+      const data = {
+        nonce: roster.nonce,
+        account: 12214958913,
+        health: "ok",
+        signals: { 5050: { state } },
+      };
+      await call(0, "cloud_sample", data);
+      await assert.rejects(call(0, "cloud_sample", data));
+    };
+    await ping("hamburg");
+    await sql(
+      "reset role;update eh.shifts set started=now()-interval '12 hours 1 second',checked=now()-interval '20 seconds' where uid=50 and status='active';set role service_role",
+    );
+    await ping("hamburg");
+    const status = async () => (await call(50, "state")).monitor.status;
+    assert.equal(await status(), "rest");
+    await ping("unknown");
+    await ping("hamburg");
+    assert.equal(await status(), "rest");
+    assert(
+      !(await call(50, "state")).shifts.some((x) => x.status === "active"),
+    );
+    await ping("away");
+    await ping("hamburg");
+    assert.equal(await status(), "hamburg");
+    await ping("not_friends");
+    assert.equal(await status(), "not_friends");
+    assert(
+      !(await call(50, "state")).shifts.some((x) => x.status === "active"),
+    );
+  }
   console.log("PASS");
 } catch (e) {
   console.error(e.stack, e.where, e.position, e.internalQuery);

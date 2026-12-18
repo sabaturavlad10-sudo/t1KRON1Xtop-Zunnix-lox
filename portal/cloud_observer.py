@@ -16,6 +16,8 @@ logger = logging.getLogger("uvicorn.error")
 
 def classify(row):
     state = row.get("userPresenceType")
+    if type(state) is not int:
+        return {"state": "unknown"}
     if state in (0, 1, 3):
         return {"state": "away"}
     if state != 2:
@@ -91,8 +93,12 @@ async def read_presence(client, ids):
         if not isinstance(rows, list):
             raise Unavailable("error")
         for row in rows:
-            if isinstance(row, dict) and row.get("userId") in block:
-                signals[str(row["userId"])] = classify(row)
+            if not isinstance(row, dict) or type(row.get("userId")) is not int:
+                raise Unavailable("error")
+            rid = row["userId"]
+            if rid not in block or str(rid) in signals:
+                raise Unavailable("error")
+            signals[str(rid)] = classify(row)
     if ids and not signals:
         # Empty responses cannot establish either attendance or absence.
         raise Unavailable("error")
@@ -108,11 +114,14 @@ async def sync(client, account, rpc):
     roster = await rpc(0, "cloud_roster")
     async with asyncio.timeout(35):
         from friend_links import read_relations
+
         friends = await read_relations(client, roster["ids"])
-        signals = await read_presence(client, [i for i in friends if friends[i] == "friends"])
+        signals = await read_presence(
+            client, [i for i in friends if friends[i] == "friends"]
+        )
         for rid, relation in friends.items():
             if relation != "friends":
-                signals[str(rid)] = {"state": "unknown"}
+                signals[str(rid)] = {"state": "not_friends"}
     await rpc(
         0,
         "cloud_sample",

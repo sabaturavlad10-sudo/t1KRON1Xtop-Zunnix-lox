@@ -88,8 +88,16 @@ async function post(op, p: any = {}) {
     },
     body: JSON.stringify({ key: crypto.randomUUID(), ...p }),
   });
-  if (r.status === 401 && !tg?.initData && !login) return post("login");
-  const data = await r.json();
+  if (r.status === 401 && !login) {
+    if (!tg?.initData && op === "state") return post("login");
+    window.dispatchEvent(new Event("portal-expired"));
+    throw Error("Сеанс завершён. Войдите заново.");
+  }
+  const data = await r.json().catch(() => {
+    throw Error(
+      "Сервис временно недоступен. Проверьте историю перед повтором.",
+    );
+  });
   if (!r.ok)
     throw Error(
       typeof data.detail === "string"
@@ -143,12 +151,35 @@ function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [tab]);
-  const latest = useRef(0);
+  const latest = useRef(0),
+    locked = useRef(false);
+  useEffect(() => {
+    function expire() {
+      ++latest.current;
+      show("");
+      T(0);
+      P("");
+      C("");
+      hide(true);
+      set({ expired: true });
+    }
+    window.addEventListener("portal-expired", expire);
+    return () => window.removeEventListener("portal-expired", expire);
+  }, []);
+  useEffect(() => {
+    if (tab === 5 && d.me?.role === "player") T(0);
+  }, [tab, d.me?.role]);
   async function load() {
     const request = ++latest.current;
     let x = await post("state");
-    if (request === latest.current)
-      set({ ...x, offset: Date.parse(x.now) - Date.now() });
+    if (request === latest.current) {
+      if (!x.me) {
+        show("");
+        T(0);
+        P("");
+      }
+      set({ ...x, offset: x.now ? Date.parse(x.now) - Date.now() : 0 });
+    }
   }
   useEffect(() => {
     load()
@@ -175,7 +206,9 @@ function App() {
     };
   }, [!!d.me, !!d.verify, busy, tab, panel]);
   async function send(op, p: any = {}, form = null) {
-    if (busy) return;
+    if (busy || locked.current) return;
+    locked.current = true;
+    ++latest.current;
     B(true);
     M("");
     try {
@@ -187,6 +220,7 @@ function App() {
           headers: { "X-Telegram": tg?.initData || "" },
           body: p.file,
         });
+        if (r.status === 401) window.dispatchEvent(new Event("portal-expired"));
         if (!r.ok) throw Error("Не удалось загрузить изображение");
         p.proof = (await r.json()).proof;
       }
@@ -194,11 +228,22 @@ function App() {
       if (op === "report" && !p.proof)
         throw Error("Добавьте скриншот или ссылку");
       const x = await post(op, p);
+      if (op === "login" && !x.ok) {
+        set(x);
+        throw Error("Код истёк. Получите новый у бота.");
+      }
       if (op === "verify") C("");
       if (op === "challenge") C(x.code);
       else {
-        await load();
         form?.reset();
+        try {
+          await load();
+        } catch {
+          M(
+            "Действие принято. Данные не обновились, проверьте историю перед повтором.",
+          );
+          return true;
+        }
         M(
           op === "broadcast"
             ? "Поставлено в очередь · " + x.recipients
@@ -209,6 +254,7 @@ function App() {
     } catch (e) {
       M(e.message);
     } finally {
+      locked.current = false;
       B(false);
     }
   }
@@ -233,6 +279,8 @@ function App() {
                     : "Отклонить") +
                   " заявку №" +
                   (extra as any).id +
+                  (p.amount ? " · премия " + money(p.amount) : "") +
+                  (p.note ? " · " + p.note : "") +
                   "?"
                 : (p.target ? "ID " + p.target : "Казна") +
                   " · " +
@@ -261,6 +309,8 @@ function App() {
       name={name}
       type={type}
       step={name === "amount" ? ".01" : "1"}
+      min={name === "minutes" || name === "target" ? 1 : undefined}
+      max={name === "minutes" ? 11520 : undefined}
       placeholder={placeholder}
       aria-label={placeholder}
       defaultValue={value}
@@ -345,33 +395,43 @@ function App() {
               </a>
             )
           )}
-          {x.status === "approved" ? (
-            <button
-              disabled={busy || me.id !== x.operator}
-              onClick={async () =>
-                (await ask("Деньги уже выданы в игре?")) &&
-                send(op, { id: x.id, decision: "paid" })
-              }
-            >
-              Подтвердить выдачу
-            </button>
+          {x.uid === me.id ? (
+            <small>Свою заявку рассматривает другой сотрудник.</small>
+          ) : op === "process" &&
+            x.status === "approved" &&
+            x.operator !== me.id ? (
+            <small>Заявку уже принял другой сотрудник.</small>
           ) : (
-            form(
-              op,
-              "Одобрить",
-              op === "review" && admin ? (
-                <input
-                  name="amount"
-                  type="number"
-                  min="0"
-                  step=".01"
-                  placeholder="Премия, €"
-                />
-              ) : null,
-              { id: x.id, decision: "approved" },
-            )
+            <>
+              {x.status === "approved" ? (
+                <button
+                  disabled={busy || me.id !== x.operator}
+                  onClick={async () =>
+                    (await ask("Деньги уже выданы в игре?")) &&
+                    send(op, { id: x.id, decision: "paid" })
+                  }
+                >
+                  Подтвердить выдачу
+                </button>
+              ) : (
+                form(
+                  op,
+                  "Одобрить",
+                  op === "review" && admin ? (
+                    <input
+                      name="amount"
+                      type="number"
+                      min="0"
+                      step=".01"
+                      placeholder="Премия, €"
+                    />
+                  ) : null,
+                  { id: x.id, decision: "approved" },
+                )
+              )}
+              {form(op, "Отклонить", note, { id: x.id, decision: "rejected" })}
+            </>
           )}
-          {form(op, "Отклонить", note, { id: x.id, decision: "rejected" })}
         </article>
       ))}
     </section>
@@ -479,7 +539,23 @@ function App() {
             <Scenery />
             <small>EMERGENCY HAMBURG　 /　 CHERNIHIV RP</small>
             <h1>Кабинет сотрудника</h1>
-            {d.bot ? (
+            {d.expired ? (
+              <>
+                <h2>Сеанс завершён</h2>
+                <p>
+                  {tg?.initData
+                    ? "Закройте приложение и откройте кабинет заново через бота."
+                    : "Подтвердите новый вход через Telegram."}
+                </p>
+                <button
+                  onClick={() =>
+                    tg?.initData ? tg.close() : location.reload()
+                  }
+                >
+                  {tg?.initData ? "Закрыть приложение" : "Войти заново"}
+                </button>
+              </>
+            ) : d.bot ? (
               <>
                 <p>
                   Откройте бота, нажмите «Старт» и введите полученный код здесь.
@@ -812,7 +888,7 @@ function App() {
                     <LinkQueue {...{ d, send, busy }} />
                   )}
                   {view === "Автоучёт" && me.role === "owner" && (
-                    <Observer d={d} />
+                    <Observer d={d} post={post} />
                   )}
                   {view === "Заявки" && <Review {...{ d, send, busy }} />}
                   {view === "Состав" && <Department {...{ d, send, busy }} />}

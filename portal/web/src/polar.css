@@ -133,3 +133,59 @@ nav button:hover .iceIcon {
     transition: none;
   }
 }
+
+/* Static rim lighting. Keep borders independent of layout and animation. */
+:root {
+  --edge: #acd9ff38;
+  --shine: inset 0 1px 0 #e7faff24, inset 0 -1px 0 #05122342;
+  --rim-top: #c8edff55;
+  --rim-side: #afdfff31;
+}
+:is(section, nav, .sheet, .personal, .icePass, .deptNav, .seg) {
+  border-color: var(--rim-top) var(--rim-side) #8ec7ff24 #bde8ff40;
+}
+:is(section.hero, section.current, .personal, .sheet) {
+  outline: 1px solid #d5faff1c;
+  outline-offset: -3px;
+}
+:is(
+  button.soft,
+  button.round,
+  .score .rankrow,
+  .deptData,
+  .iceScene,
+  .monitor,
+  .tag,
+  .tile
+) {
+  outline: 1px solid #b8e3ff2e;
+  outline-offset: -1px;
+}
+button:not(.soft, .subtle, .round, .rankrow):enabled {
+  border-top-color: #f1ffff70;
+}
+nav button:not(.on):enabled,
+.seg button[aria-pressed="false"]:enabled,
+.deptNav button[aria-pressed="false"]:enabled {
+  border-top-color: transparent;
+}
+input,
+textarea,
+select {
+  border-color: #8ecaff33 #b0dbff40 #c4eaff50;
+}
+:where(button, a, summary, input, textarea, select):focus-visible {
+  outline: 2px solid #99e4ff !important;
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  button.soft:enabled:hover,
+  .rankrow:hover {
+    outline-color: #bdeaff72;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flurry {
+    display: none;
+  }
+}
