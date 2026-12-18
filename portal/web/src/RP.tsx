@@ -422,6 +422,18 @@ export function Observer({ d, post }) {
             {probe?.error}
             {probe?.at && (
               <>
+                {probe.observer && (
+                  <p>
+                    Наблюдатель ·{" "}
+                    {probe.observer === "ok"
+                      ? "ID подтверждён"
+                      : probe.configuration === "missing"
+                        ? "файл подключения отсутствует"
+                        : probe.configuration === "invalid"
+                          ? "файл подключения не распознан"
+                          : signals[probe.observer] || signals.unknown}
+                  </p>
+                )}
                 <p>
                   Дружба ·{" "}
                   {{
@@ -442,17 +454,48 @@ export function Observer({ d, post }) {
                       ? "нет авторизации Presence"
                       : signals[probe.presence] || signals.unknown}
                 </p>
+                {probe.source === "key" && (
+                  <small>
+                    Очередь проверена через API-ключ.{" "}
+                    {probe.observerFriend === "friends"
+                      ? "Трекер тоже видит дружбу."
+                      : probe.observerFriend
+                        ? "Дружбу со стороны трекера подтвердить не удалось."
+                        : "Для учёта нужна отдельная авторизация."}
+                  </small>
+                )}
                 <small>Проверено в {probe.at} · без записи смены</small>
               </>
             )}
           </div>
         </article>
         {health === "setup" && (
-          <p>
-            Проверка дружбы поддерживает ключ ROBLOX_FRIENDS_KEY. Для Presence
-            требуется отдельная авторизация наблюдателя в Render. Без неё
-            начисления приостановлены.
-          </p>
+          <details className="trackerGuide">
+            <summary>Как подключить трекер</summary>
+            <ol>
+              <li>
+                Откройте{" "}
+                <a
+                  href="https://create.roblox.com/dashboard/credentials"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Creator Hub ↗
+                </a>{" "}
+                под ChernihivRP_Tracker. Если доступно чтение friends/statuses,
+                создайте ключ только для него.
+              </li>
+              <li>
+                В Render откройте Environment → Environment Variables. Добавьте
+                ROBLOX_FRIENDS_KEY и выберите Save and deploy.
+              </li>
+              <li>
+                Дождитесь Live и проверьте подключение. Ключ проверяет дружбу.
+                Для игры Roblox требует отдельную сессию Presence. Не
+                отправляйте cookie, пароли и ключи в чат.
+              </li>
+            </ol>
+          </details>
         )}
         {health === "wrong" && (
           <p>

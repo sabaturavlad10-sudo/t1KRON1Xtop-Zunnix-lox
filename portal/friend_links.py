@@ -17,7 +17,7 @@ from cloud_observer import (
 URL = f"https://friends.roblox.com/v1/users/{TRACKER_ID}/friends/statuses"
 
 
-async def read_relations(client, ids):
+async def read_relations(client, ids, *, partial=False):
     result = {}
     for start in range(0, len(ids), 40):
         batch = ids[start : start + 40]
@@ -44,12 +44,17 @@ async def read_relations(client, ids):
                 "NotFriends": "other",
                 "RequestSent": "other",
             }.get(status, "unknown")
-        if any(result.get(i, "unknown") == "unknown" for i in batch):
+        # A missing row is not evidence that the player is no longer a friend.
+        for rid in batch:
+            result.setdefault(rid, "unknown")
+        if not partial and any(result[i] == "unknown" for i in batch):
             raise Unavailable("error")
+    if ids and all(state == "unknown" for state in result.values()):
+        raise Unavailable("error")
     return result
 
 
-async def relations(ids):
+async def relations(ids, *, partial=False):
     async with httpx.AsyncClient(
         timeout=7, trust_env=False, follow_redirects=False
     ) as client:
@@ -61,7 +66,7 @@ async def relations(ids):
             client.cookies.set(".ROBLOSECURITY", secret, domain=".roblox.com", path="/")
             if decode(await client.get(ACCOUNT_URL)).get("id") != account:
                 raise Unavailable("wrong", 900)
-        return await read_relations(client, ids)
+        return await read_relations(client, ids, partial=partial)
 
 
 async def watch_links(rpc):
@@ -70,7 +75,7 @@ async def watch_links(rpc):
         try:
             pending = (await rpc(0, "link_poll"))["pending"]
             if pending:
-                found = await relations([x["rid"] for x in pending])
+                found = await relations([x["rid"] for x in pending], partial=True)
                 rows = [dict(x, relation=found[x["rid"]]) for x in pending]
                 health = "ok"
             else:
@@ -89,32 +94,54 @@ async def watch_links(rpc):
 
 
 async def diagnose(rid):
-    """Owner self-test. Never write attendance or return raw upstream data."""
-    result = {"friendship": "unknown", "presence": "unknown"}
-    try:
-        result["friendship"] = (await relations([rid]))[rid]
-    except Unavailable as e:
-        result["friendship"] = e.status
-    except Exception:
-        result["friendship"] = "error"
-    try:
-        from cloud_observer import read_presence
+    """Probe the queue and actual attendance path separately, never returning secrets."""
+    from cloud_observer import read_presence
 
-        account, secret = settings(SECRET)
+    key = bool(os.getenv("ROBLOX_FRIENDS_KEY"))
+    result = {
+        "friendship": "unknown",
+        "presence": "unknown",
+        "observer": "setup",
+        "source": "key" if key else "observer",
+    }
+    if key:
+        try:
+            result["friendship"] = (await relations([rid]))[rid]
+        except Unavailable as e:
+            result["friendship"] = e.status
+        except (ValueError, httpx.HTTPError):
+            result["friendship"] = "error"
+    step = "observer"
+    try:
+        try:
+            account, secret = settings(SECRET)
+        except Unavailable as e:
+            if e.status == "setup":
+                result["configuration"] = "invalid" if SECRET.is_file() else "missing"
+            raise
         async with httpx.AsyncClient(
             timeout=5, trust_env=False, follow_redirects=False
         ) as client:
             client.cookies.set(".ROBLOSECURITY", secret, domain=".roblox.com", path="/")
             if decode(await client.get(ACCOUNT_URL)).get("id") != account:
                 raise Unavailable("wrong", 900)
-            if result["friendship"] != "friends":
+            result["observer"] = "ok"
+            step = "observerFriend"
+            relation = (await read_relations(client, [rid]))[rid]
+            result[step] = relation
+            step = "presence"
+            if relation != "friends":
                 result["presence"] = "waiting"
             else:
                 result["presence"] = (await read_presence(client, [rid]))[str(rid)][
                     "state"
                 ]
     except Unavailable as e:
+        result[step] = e.status
         result["presence"] = e.status
-    except Exception:
+    except (ValueError, httpx.HTTPError, OSError):
+        result[step] = "error"
         result["presence"] = "error"
+    if not key:
+        result["friendship"] = result.get("observerFriend", result["observer"])
     return result

@@ -467,6 +467,66 @@ try {
       !(await call(50, "state")).shifts.some((x) => x.status === "active"),
     );
   }
+  {
+    await sql("reset role");
+    await sql(fs.readFileSync("../sql/012_owner_review.sql", "utf8"));
+    await sql("set role service_role");
+    await call(0, "link_sample", { health: "setup", rows: [] });
+    const make = async (uid) => {
+      await call(uid, "state");
+      await call(uid, "challenge", { target: uid * 100, note: "proof" });
+      return (
+        await call(uid, "verify", {
+          target: uid * 100,
+          note: "proof",
+          name: "Ice" + uid,
+        })
+      ).id;
+    };
+    const id = await make(80),
+      req = { id, note: "8000" };
+    assert.equal((await call(1, "state")).ownerReview, true);
+    assert.equal((await call(56, "state")).ownerReview, undefined);
+    for (const uid of [0, 80, 56, 41]) {
+      await assert.rejects(call(uid, "owner_received", req));
+      await assert.rejects(call(uid, "owner_connect", req));
+    }
+    await assert.rejects(call(1, "owner_connect", req));
+    await assert.rejects(call(1, "owner_received", { id, note: "8100" }));
+    await call(1, "owner_received", req);
+    assert((await call(80, "state")).link.ownerSeen);
+    assert((await call(1, "state")).links.find((x) => x.id === id).ownerSeen);
+    await assert.rejects(call(1, "owner_received", req));
+    await assert.rejects(call(1, "owner_connect", { id, note: "8100" }));
+    await assert.rejects(call(56, "owner_connect", req));
+    await call(0, "link_sample", { health: "ok", rows: [] });
+    await assert.rejects(call(1, "owner_connect", req));
+    await call(0, "link_sample", { health: "setup", rows: [] });
+    await call(1, "owner_connect", req);
+    await assert.rejects(call(1, "owner_connect", req));
+    const player = await call(80, "state");
+    assert.equal(player.me.roblox, 8000);
+    assert.equal(player.me.balance, 0);
+    assert.equal(player.shifts.length, 0);
+    assert.equal(
+      (await call(1, "state")).audit.filter(
+        (x) => x.data.roblox === 8000 && x.action.startsWith("owner_"),
+      ).length,
+      2,
+    );
+    const cancel = { id: await make(81), note: "8100" };
+    await call(1, "owner_received", cancel);
+    await call(81, "link_cancel", { id: cancel.id });
+    await assert.rejects(call(1, "owner_connect", cancel));
+    const expiry = { id: await make(82), note: "8200" };
+    await sql(
+      "reset role;update eh.tracker_links set created=now()-interval '49 hours' where uid=82;set role service_role",
+    );
+    await assert.rejects(call(1, "owner_received", expiry));
+    await sql("reset role;set role authenticated");
+    await assert.rejects(call(1, "owner_connect", req), /permission/);
+    await assert.rejects(sql("select * from eh.tracker_links"), /permission/);
+  }
   console.log("PASS");
 } catch (e) {
   console.error(e.stack, e.where, e.position, e.internalQuery);

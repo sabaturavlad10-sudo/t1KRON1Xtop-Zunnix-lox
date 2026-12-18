@@ -135,3 +135,96 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
                 else:
                     with self.assertRaises(Unavailable):
                         await read_relations(client, [9])
+
+    async def test_missing_player_does_not_close_other_sessions(self):
+        def fake(r):
+            if r.url.host == "users.roblox.com":
+                return httpx.Response(200, json={"id": TRACKER_ID})
+            if r.url.host == "friends.roblox.com":
+                return httpx.Response(
+                    200, json={"data": [{"id": 2, "status": 1}, {"id": 4, "status": 1}]}
+                )
+            self.assertNotIn(b"3", r.content)
+            return httpx.Response(
+                200,
+                json={
+                    "userPresences": [
+                        {"userId": 2, "userPresenceType": 2, "universeId": 2992873140}
+                    ]
+                },
+            )
+
+        rpc = AsyncMock(return_value={"ids": [2, 3, 4], "nonce": "example"})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fake)) as client:
+            await sync(client, TRACKER_ID, rpc)
+        self.assertEqual(
+            rpc.await_args.args[2]["signals"],
+            {
+                "2": {"state": "hamburg"},
+                "3": {"state": "unknown"},
+                "4": {"state": "unknown"},
+            },
+        )
+
+    async def test_missing_friend_is_never_an_approval(self):
+        from friend_links import read_relations
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(
+                lambda req: httpx.Response(200, json={"data": [{"id": 2, "status": 1}]})
+            )
+        ) as client:
+            with self.assertRaises(Unavailable):
+                await read_relations(client, [2, 3])
+            self.assertEqual(
+                await read_relations(client, [2, 3], partial=True),
+                {2: "friends", 3: "unknown"},
+            )
+
+    async def test_diagnose_key_does_not_authorize_presence(self):
+        from unittest.mock import patch
+        from friend_links import diagnose
+
+        with (
+            TemporaryDirectory() as directory,
+            patch.dict("os.environ", ROBLOX_FRIENDS_KEY="unit"),
+            patch("friend_links.SECRET", Path(directory) / "observer.session") as file,
+            patch("friend_links.relations", AsyncMock(return_value={99: "friends"})),
+        ):
+            result = await diagnose(99)
+            self.assertEqual(result["friendship"], "friends")
+            self.assertEqual(result["presence"], "setup")
+            self.assertEqual(result["configuration"], "missing")
+            file.write_text("invalid")
+            self.assertEqual((await diagnose(99))["configuration"], "invalid")
+
+    async def test_diagnose_actual_observer_even_with_bad_key(self):
+        from unittest.mock import patch
+        from friend_links import diagnose
+
+        def fake(r):
+            self.assertNotIn("x-api-key", r.headers)
+            if r.url.host == "users.roblox.com":
+                return httpx.Response(200, json={"id": TRACKER_ID})
+            if r.url.host == "friends.roblox.com":
+                return httpx.Response(200, json={"data": [dict(id=99, status=1)]})
+            return httpx.Response(
+                200,
+                json={
+                    "userPresences": [
+                        dict(userId=99, userPresenceType=2, placeId=7711635737)
+                    ]
+                },
+            )
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(fake))
+        with (
+            patch.dict("os.environ", ROBLOX_FRIENDS_KEY="dummy"),
+            patch("friend_links.relations", AsyncMock(side_effect=Unavailable("auth"))),
+            patch("friend_links.settings", return_value=(TRACKER_ID, "private-dummy")),
+            patch("friend_links.httpx.AsyncClient", return_value=client),
+        ):
+            result = await diagnose(99)
+            self.assertEqual(result["friendship"], "auth")
+            self.assertEqual(result["presence"], "hamburg")
+            self.assertNotIn("dummy", str(result))

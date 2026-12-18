@@ -269,6 +269,35 @@ with sync_playwright() as pw:
                         p.locator("[value=rejected]").first.click()
                         click("Отмена")
         print(w, "ok", flush=True)
+    d.update(ownerReview=True, friendHealth="setup")
+    w = 320
+    p.set_viewport_size(dict(width=w, height=760))
+    p.reload()
+    nav.nth(5).click()
+    panel("Автоучёт")
+    check("owner first")
+    p.get_by_placeholder("ID игрока").fill("1111")
+    assert p.get_by_text("Вижу входящий запрос", exact=True).is_disabled()
+    p.get_by_placeholder("ID игрока").fill("5050")
+    click("Вижу входящий запрос")
+    d["links"][0]["ownerSeen"] = d["now"]
+    click("Подтвердить")
+    p.get_by_text("Подтвердить дружбу и привязать", exact=True).wait_for()
+    assert calls[-1][0] == "api/owner_received"
+    assert not p.get_by_placeholder("ID игрока").input_value()
+    p.get_by_placeholder("ID игрока").fill("5050")
+    click("Подтвердить дружбу и привязать")
+    click("Подтвердить")
+    p.wait_for_function(
+        "document.querySelector('main').getAttribute('aria-busy')==='false'"
+    )
+    assert calls[-1][0] == "api/owner_connect"
+    check("owner second")
+    me.update(role="admin")
+    p.reload()
+    nav.nth(5).click()
+    panel("Автоучёт")
+    assert not p.locator(".ownerStep").count()
     me.update(faction=None, role="player")
     p.reload()
     nav.nth(2).click()

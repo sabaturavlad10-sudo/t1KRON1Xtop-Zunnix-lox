@@ -102,6 +102,8 @@ async def read_presence(client, ids):
     if ids and not signals:
         # Empty responses cannot establish either attendance or absence.
         raise Unavailable("error")
+    for rid in ids:
+        signals.setdefault(str(rid), {"state": "unknown"})
     return signals
 
 
@@ -115,12 +117,14 @@ async def sync(client, account, rpc):
     async with asyncio.timeout(35):
         from friend_links import read_relations
 
-        friends = await read_relations(client, roster["ids"])
+        friends = await read_relations(client, roster["ids"], partial=True)
         signals = await read_presence(
             client, [i for i in friends if friends[i] == "friends"]
         )
         for rid, relation in friends.items():
-            if relation != "friends":
+            if relation == "unknown":
+                signals[str(rid)] = {"state": "unknown"}
+            elif relation != "friends":
                 signals[str(rid)] = {"state": "not_friends"}
     await rpc(
         0,

@@ -545,6 +545,8 @@ FIELDS = {
     "vacation": "id first_day last_day note",
     "decide": "id decision note",
     "cancel_form": "id",
+    "owner_received": "id note",
+    "owner_connect": "id note",
     "link_cancel": "id",
     "link_decide": "id decision note",
     "staff": "target id note",
@@ -604,6 +606,12 @@ async def api(op: str, req: Request, body: Input):
     uid = await identity(req)
     prefix = "https://evidence.invalid/"
     validate_operation(op, body)
+    if op in ("owner_received", "owner_connect"):
+        if not body.id or not re.fullmatch(r"[1-9][0-9]{0,15}", body.note or ""):
+            raise HTTPException(422, "Укажите числовой ID из ссылки Roblox")
+        await limit(f"owner-review:{uid}", 12, 60)
+        # PostgreSQL verifies the owner, pending request, ID and order inside one transaction.
+        return await rpc(uid, op, {"id": body.id, "note": body.note})
     if op == "tracker_check":
         from friend_links import diagnose
 

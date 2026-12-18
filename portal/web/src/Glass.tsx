@@ -309,7 +309,9 @@ export function Management({ panels, view, choose, d }) {
     window.scrollTo(0, 0);
   };
   const counts = {
-    Автоучёт: d.links?.filter((x) => x.stage === "review").length,
+    Автоучёт: d.ownerReview
+      ? d.links?.length
+      : d.links?.filter((x) => x.stage === "review").length,
     Заявки: d.pending?.length,
     Проверки: (d.work?.length || 0) + (d.inbox?.length || 0),
     Финансы: d.queue?.length,
@@ -376,6 +378,11 @@ export function Management({ panels, view, choose, d }) {
 export function Audit({ d, money }) {
   const [q, Q] = useState("");
   const names = {
+    owner_received: "Владелец подтвердил входящий запрос",
+    owner_connect: "Владелец подтвердил дружбу и привязку",
+    link_request: "Заявка на привязку",
+    link_decide: "Решение по привязке",
+    link_cancel: "Отзыв привязки",
     verify: "Верификация",
     apply: "Заявка",
     cancel_form: "Отзыв заявки",
@@ -399,7 +406,15 @@ export function Audit({ d, money }) {
     vacation: "Отпуск",
   };
   const rows = (d.audit || []).filter((x) =>
-    [x.actor, x.action, names[x.action], x.data?.target, x.data?.note]
+    [
+      x.actor,
+      x.action,
+      names[x.action],
+      x.data?.target,
+      x.data?.roblox,
+      x.data?.nick,
+      x.data?.note,
+    ]
       .join(" ")
       .toLowerCase()
       .includes(q.toLowerCase().trim()),
@@ -433,6 +448,9 @@ export function Audit({ d, money }) {
                     decision: "Решение",
                     record: "Запись",
                     role: "Роль",
+                    roblox: "ID Roblox",
+                    tracker: "ID трекера",
+                    nick: "Игрок",
                     id: "ID",
                   }[k] || k}{" "}
                   ·{" "}

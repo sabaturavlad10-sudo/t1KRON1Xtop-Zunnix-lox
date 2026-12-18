@@ -189,3 +189,23 @@ select {
     display: none;
   }
 }
+.ownerStep {
+  padding: 14px;
+  border-radius: 17px;
+  background: linear-gradient(125deg, #3679a632, #09183075);
+  border: 1px solid var(--rim-side);
+  border-top-color: var(--rim-top);
+}
+.ownerStep p {
+  margin: 0;
+  font-size: 14px;
+}
+.ownerStep [role="status"] {
+  color: var(--pink);
+}
+.trackerGuide ol {
+  padding-left: 20px;
+}
+.trackerGuide li {
+  margin-block: 12px;
+}
