@@ -119,7 +119,9 @@ async def limit(key, num, ttl):
     if count > num:
         if count == num + 1:
             await alert("Превышен лимит запросов")
-        raise HTTPException(429, "Слишком много запросов")
+        raise HTTPException(
+            429, "Слишком много запросов", headers={"Retry-After": str(ttl)}
+        )
 
 
 rank_listeners: set[asyncio.Event] = set()
@@ -433,6 +435,8 @@ async def ownership_proof(challenge):
 
 async def identity(req: Request):
     raw = req.headers.get("x-telegram")
+    if raw and len(raw) > 8192:
+        raise HTTPException(400, "Слишком длинные данные Telegram")
     if raw:
         try:
             uid = authenticate(raw, env["BOT_TOKEN"])
@@ -441,14 +445,13 @@ async def identity(req: Request):
             await alert("Неверная подпись или срок Telegram")
             raise
     else:
-        uid = int(
-            await redis.get(
-                private_key("session", req.cookies.get("__Host-session", ""))
-            )
-            or 0
-        )
+        sid = req.cookies.get("__Host-session", "")
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{43}", sid):
+            raise HTTPException(401, "Войдите через Telegram")
+        uid = int(await redis.get(private_key("session", sid)) or 0)
         if uid <= 0:
             raise HTTPException(401, "Войдите через Telegram")
+    await limit(f"burst:{uid}", 10, 4)
     await limit(f"user:{uid}", 60, 60)
     return uid
 
@@ -487,7 +490,11 @@ async def credential(token: UUID, req: Request):
 async def upload(req: Request):
     uid = await identity(req)
     await limit(f"uploads:{uid}", 10, 600)
-    if not ((await rpc(uid, "state")).get("me") or {}).get("member"):
+    state = await rpc(uid, "state")
+    me = state.get("me") or {}
+    if state.get("maintenance") and me.get("role") != "owner":
+        raise HTTPException(503, "Технические работы")
+    if not me.get("member"):
         raise HTTPException(403, "Загрузка доступна после зачисления во фракцию")
     if upload_slots.locked():
         raise HTTPException(429, "Повторите загрузку позже")
@@ -543,6 +550,10 @@ async def rankings(req: Request):
 FIELDS = {
     "state": "",
     "security": "",
+    "appeal": "id note",
+    "rule_appeal": "id note decision",
+    "seen": "target",
+    "maintenance": "id note decision",
     "pause": "id note",
     "resume": "id note",
     "tracker_check": "",
@@ -622,6 +633,24 @@ async def api(op: str, req: Request, body: Input):
     uid = await identity(req)
     prefix = "https://evidence.invalid/"
     validate_operation(op, body)
+    if op in ("appeal", "rule_appeal", "maintenance", "seen"):
+        if op == "seen":
+            if not body.target:
+                raise HTTPException(422, "Укажите последнее уведомление")
+        else:
+            lo, hi = (5, 200) if op == "maintenance" else (10, 800)
+            if not body.id or not lo <= len((body.note or "").strip()) <= hi:
+                raise HTTPException(
+                    422, f"Укажите номер и текст от {lo} до {hi} символов"
+                )
+            if op != "appeal" and body.decision not in ("approved", "rejected"):
+                raise HTTPException(422, "Выберите решение")
+        await limit(
+            f"ops:{op}:{uid}",
+            3 if op == "appeal" else 12,
+            900 if op == "appeal" else 60,
+        )
+        return await rpc(uid, op, body.model_dump(mode="json", exclude_none=True))
     if op in ("security", "pause", "resume"):
         await limit("guard:" + str(uid), 12, 60)
         if op != "security" and (

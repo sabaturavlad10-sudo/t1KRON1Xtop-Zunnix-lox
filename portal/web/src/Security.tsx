@@ -1,3 +1,4 @@
+import { Maintenance } from "./Operations";
 import { useEffect, useState } from "react";
 import {
   ShieldCheck,
@@ -209,6 +210,7 @@ export function Security({ post, send, busy, paused }) {
           }
         />
       </section>
+      <Maintenance {...{ s, send, busy, update }} />
       <section className="full">
         <h2>
           <History size={19} /> Последние действия

@@ -768,6 +768,55 @@ try {
     decision: "rejected",
     note: "unreconciled",
   });
+  await sql("reset role");
+  await sql(fs.readFileSync("../sql/018_operations.sql", "utf8"));
+  await sql("set role authenticated");
+  await assert.rejects(sql("select * from eh.appeals"), /permission/);
+  await sql("reset role;set role service_role");
+  const mode = {
+    id: (await call(1, "security")).revision,
+    decision: "approved",
+    note: "routine maintenance",
+  };
+  await assert.rejects(call(302, "maintenance", mode));
+  await call(1, "maintenance", mode);
+  assert((await call(301, "state")).maintenance);
+  await assert.rejects(call(301, "withdraw", withdraw), /Технические/);
+  await call(0, "tick");
+  await call(1, "maintenance", {
+    ...mode,
+    id: mode.id + 1,
+    decision: "rejected",
+  });
+  await call(302, "warn", { target: 301, note: "Routine warning" });
+  let profile = await call(301, "state");
+  assert(profile.career && !profile.flows && !profile.appeals);
+  assert((await call(1, "state")).flows);
+  await call(301, "seen", { target: profile.notices[0].id });
+  assert((await call(301, "state")).notices[0].seen_at);
+  const a = { id: profile.discipline[0].id, note: "Please check the incident" };
+  await assert.rejects(call(303, "appeal", a));
+  await call(301, "appeal", a);
+  await assert.rejects(call(301, "appeal", a));
+  const ruling = { ...a, decision: "approved" };
+  await assert.rejects(call(302, "rule_appeal", ruling));
+  await call(1, "rule_appeal", ruling);
+  await assert.rejects(call(1, "rule_appeal", ruling));
+  assert(!(await call(1, "state")).roster.find((x) => x.id === 301).warnings);
+  await call(1, "ban", { target: 301, note: "Temporary suspension" });
+  const restricted = await call(301, "state");
+  assert(restricted.restricted && !restricted.me && !restricted.budget);
+  await assert.rejects(call(301, "report", report));
+  await call(301, "appeal", { ...a, id: restricted.discipline[0].id });
+  await call(1, "rule_appeal", { ...ruling, id: restricted.discipline[0].id });
+  assert((await call(301, "state")).me.member);
+  await call(1, "ban", { target: 301, note: "first incident" });
+  const earlier = (await call(301, "state")).discipline[0].id;
+  await call(301, "appeal", { ...a, id: earlier });
+  await call(1, "unban", { target: 301 });
+  await call(1, "ban", { target: 301, note: "different incident" });
+  await call(1, "rule_appeal", { ...ruling, id: earlier });
+  assert((await call(301, "state")).restricted);
   console.log("PASS");
 } catch (e) {
   console.error(e.stack, e.where, e.position, e.internalQuery);

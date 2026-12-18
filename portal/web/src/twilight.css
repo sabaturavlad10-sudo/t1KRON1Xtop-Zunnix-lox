@@ -633,3 +633,5 @@ body button.subtle {
 }
 .guardLine svg {flex: none}
 .guardLine small {display:block; margin-top:4px; color:var(--dim)}
+header .round {position:relative}
+.noticeDot {position:absolute;top:6px;right:5px;width:9px;height:9px;background:var(--gold);border:1px solid var(--base);border-radius:50%}

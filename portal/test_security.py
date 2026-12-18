@@ -212,3 +212,42 @@ class Security(IsolatedAsyncioTestCase):
             )
             diagnose.assert_awaited_once_with(12)
             self.assertTrue(all(c.args[1] == "state" for c in rpc.await_args_list))
+
+    async def test_short_burst(self):
+        from main import identity
+
+        req = SimpleNamespace(headers={}, cookies={"__Host-session": "x" * 43})
+        with (
+            patch("main.redis", new_callable=AsyncMock) as cache,
+            patch("main.alert", AsyncMock()) as alert,
+        ):
+            cache.get.return_value = "4"
+            cache.eval.return_value = 11
+            with self.assertRaises(HTTPException) as result:
+                await identity(req)
+            self.assertEqual(result.exception.status_code, 429)
+            self.assertEqual(result.exception.headers["Retry-After"], "4")
+            alert.assert_awaited_once()
+            req.cookies.clear()
+            with self.assertRaises(HTTPException):
+                await identity(req)
+            cache.get.assert_awaited_once()
+
+    async def test_review_fields(self):
+        from main import api, Input
+        from uuid import uuid4
+
+        with (
+            patch("main.identity", AsyncMock(return_value=4)),
+            patch("main.rpc", AsyncMock()) as rpc,
+        ):
+            for op, data in [
+                ("appeal", dict(id=4, note="test")),
+                ("appeal", dict(id=4, note="test appeal", target=9)),
+                ("rule_appeal", dict(id=4, note="test appeal", decision="paid")),
+                ("maintenance", dict(id=1, note="empty")),
+                ("seen", {}),
+            ]:
+                with self.assertRaises(HTTPException):
+                    await api(op, None, Input(key=uuid4(), **data))
+            rpc.assert_not_called()

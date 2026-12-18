@@ -1,4 +1,4 @@
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, Scale } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -291,6 +291,7 @@ export function Timeline({ d, money, preview = false }) {
 }
 const adminIcons = {
   Безопасность: ShieldCheck,
+  Апелляции: Scale,
   Обзор: LayoutDashboard,
   Финансы: Wallet,
   Проверки: ClipboardList,
@@ -314,6 +315,7 @@ export function Management({ panels, view, choose, d }) {
     Автоучёт: d.ownerReview
       ? d.links?.length
       : d.links?.filter((x) => x.stage === "review").length,
+    Апелляции: d.appeals?.length,
     Заявки: d.pending?.length,
     Проверки: (d.work?.length || 0) + (d.inbox?.length || 0),
     Финансы: d.queue?.length,
@@ -392,6 +394,9 @@ export function Audit({ d, money }) {
     review: "Проверка отчёта",
     staff: "Назначение",
     withdraw: "Запрос выплаты",
+    maintenance: "Технические работы",
+    appeal: "Обращение",
+    rule_appeal: "Решение по апелляции",
     pause: "Приостановка экономики",
     resume: "Возобновление экономики",
     dismiss: "Увольнение",

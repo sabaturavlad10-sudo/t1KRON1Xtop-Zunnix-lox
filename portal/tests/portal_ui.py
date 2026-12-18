@@ -22,6 +22,27 @@ with sync_playwright() as pw:
     )
     d = dict(
         me=me,
+        notices=[dict(id=4, msg="Test notice", posted="2026-12-17T10:00Z")],
+        appeals=[
+            dict(
+                id=1,
+                nick="Officer",
+                created="2026-12-17T10:00Z",
+                note="Выговор",
+                body="Разберите обращение",
+            )
+        ],
+        discipline=[
+            dict(id=1, eligible=True, created="2026-12-17T10:00Z", note="Выговор")
+        ],
+        flows=dict(wages=200, awards=100, manual=0, fines=0, pending=100, previous=100),
+        career=dict(
+            level=1,
+            titles=["Кадет", "Инспектор"],
+            seconds=7200,
+            reports=1,
+            position="Кадет",
+        ),
         now="2026-12-17T10:00Z",
         end="2026-12-22T21:40Z",
         factions=[
@@ -158,6 +179,8 @@ with sync_playwright() as pw:
                 }
             )
         if name.startswith("api/"):
+            if name == "api/seen":
+                d["notices"][0]["seen_at"] = d["now"]
             calls.append((name, route.request.post_data_json))
             return route.fulfill(json={}, status=401 if expired else 200)
         path = (root / (name or "index.html")).resolve()
@@ -187,6 +210,7 @@ with sync_playwright() as pw:
         check(label)
 
     for w in [390, 1280, 320, 768]:
+        d["notices"][0].pop("seen_at", None)
         p.set_viewport_size(dict(width=w, height=850))
         p.goto("https://portal.test/")
         nav = p.locator("nav button")
@@ -212,6 +236,9 @@ with sync_playwright() as pw:
                 click("Вывести в игру")
                 click("Отмена")
                 p.get_by_label("Уведомления").click()
+                click("Прочитать все")
+                p.get_by_text("Прочитать все", exact=True).wait_for(state="hidden")
+                assert calls[-1][0] == "api/seen"
                 p.keyboard.press("Escape")
                 p.get_by_label("Оформление").click()
                 click("Падающий снег")
@@ -260,13 +287,22 @@ with sync_playwright() as pw:
                     "Аудит",
                     "Автоучёт",
                     "Безопасность",
+                    "Апелляции",
                     "Проверки",
                     "Финансы",
                     "Заявки",
                     "Обзор",
                 ]:
                     panel(label)
+                    if label == "Апелляции":
+                        click("Рассмотреть")
+                        p.locator("textarea[name=reason]").fill("Проверили обращение")
+                        click("Оставить в силе")
+                        click("Отмена")
                     if label == "Безопасность":
+                        assert p.get_by_text(
+                            "Начать техработы", exact=True
+                        ).is_disabled()
                         p.get_by_text("Центр безопасности").wait_for()
                         assert p.get_by_text(
                             "Приостановить операции", exact=True

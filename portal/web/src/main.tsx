@@ -1,3 +1,4 @@
+import { Cases, Career, Treasury } from "./Operations";
 import { Security } from "./Security";
 import { Access } from "./Access";
 import { Ridge, Binding, LinkQueue } from "./Tracker";
@@ -191,7 +192,7 @@ function App() {
       .finally(() => wait(false));
   }, []);
   useEffect(() => {
-    if (!d.me && !d.verify) return;
+    if (!d.me && !d.verify && !d.restricted) return;
     const a = setInterval(
       () => {
         if (!document.hidden && !busy) load().catch((e) => M(e.message));
@@ -248,11 +249,12 @@ function App() {
           );
           return true;
         }
-        M(
-          op === "broadcast"
-            ? "Поставлено в очередь · " + x.recipients
-            : "Готово",
-        );
+        if (op !== "seen")
+          M(
+            op === "broadcast"
+              ? "Поставлено в очередь · " + x.recipients
+              : "Готово",
+          );
         return true;
       }
     } catch (e) {
@@ -357,7 +359,7 @@ function App() {
         : []),
     ...(admin ? ["Сотрудники", "Фракции", "Аудит"] : []),
     ...(admin ? ["Автоучёт"] : []),
-    ...(me.role === "owner" ? ["Безопасность", "Рассылки"] : []),
+    ...(me.role === "owner" ? ["Апелляции", "Безопасность", "Рассылки"] : []),
   ];
   const view = panels.includes(panel) ? panel : panels[0];
   const queue = (name, rows = [], op) => (
@@ -508,6 +510,9 @@ function App() {
                 onClick={() => show("Уведомления")}
               >
                 <Bell size={18} />
+                {d.notices?.some((x) => !x.seen_at) && (
+                  <span className="noticeDot" aria-label="Есть непрочитанные" />
+                )}
               </button>
             )}
             <button
@@ -546,12 +551,25 @@ function App() {
               </>
             ) : sheet === "Уведомления" ? (
               d.notices?.length ? (
-                d.notices.map((x) => (
-                  <article key={x.id}>
-                    <small>{dt(x.posted)}</small>
-                    {x.msg}
-                  </article>
-                ))
+                <>
+                  {d.notices.some((x) => !x.seen_at) && (
+                    <button
+                      disabled={busy}
+                      onClick={() => send("seen", { target: d.notices[0].id })}
+                    >
+                      Прочитать все
+                    </button>
+                  )}
+                  {d.notices.map((x) => (
+                    <article key={x.id}>
+                      <small>
+                        {!x.seen_at && "● Новое · "}
+                        {dt(x.posted)}
+                      </small>
+                      {x.msg}
+                    </article>
+                  ))}
+                </>
               ) : (
                 <Empty>Новых уведомлений нет</Empty>
               )
@@ -572,8 +590,19 @@ function App() {
             <X size={16} />
           </aside>
         )}
+        {d.maintenance && (
+          <section role="status">
+            Технические работы · доступны просмотр и апелляции. Владелец
+            сохраняет доступ к управлению.
+          </section>
+        )}
         {waiting ? (
           <Skeleton />
+        ) : d.restricted ? (
+          <>
+            <h1>Доступ ограничен</h1>
+            <Cases rows={d.discipline} {...{ send, busy }} />
+          </>
         ) : !d.me ? (
           <section className="welcome">
             <Scenery />
@@ -884,6 +913,7 @@ function App() {
                     </div>
                     <Timeline d={d} money={money} preview />
                   </section>
+                  {member && <Career c={d.career} />}
                   {member && <Club {...{ d, send, busy }} />}
                 </>
               )}
@@ -968,12 +998,17 @@ function App() {
                     <h1>История</h1>
                     <Timeline d={d} money={money} />
                   </section>
+                  <Cases rows={d.discipline} {...{ send, busy }} />
                   <Slips d={d} money={money} />
                 </>
               )}
               {tab === 5 && me.role !== "player" && (
                 <>
                   <Management panels={panels} view={view} choose={P} d={d} />
+                  {view === "Апелляции" && me.role === "owner" && (
+                    <Cases rows={d.appeals} review {...{ send, busy }} />
+                  )}
+                  {view === "Обзор" && <Treasury d={d} money={money} />}
                   {view === "Безопасность" && me.role === "owner" && (
                     <Security {...{ post, send, busy, paused: d.paused }} />
                   )}
