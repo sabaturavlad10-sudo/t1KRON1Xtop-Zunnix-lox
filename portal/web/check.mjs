@@ -567,6 +567,63 @@ try {
       (s) => s.status === "approved" && s.seconds >= 120 && s.earned > 0,
     ),
   );
+  await sql("reset role");
+  await sql(fs.readFileSync("../sql/014_shift_limits.sql", "utf8"));
+  await sql("set role authenticated");
+  await assert.rejects(sql("select eh.expire_sessions()"), /permission/);
+  await sql("reset role;set role service_role");
+  await submit({ ...sample, nonce: await fresh(), stamp: sample.stamp + 3 });
+  const advance = async (seconds, lag = 5) => {
+    await sql(
+      `reset role;update eh.shifts set started=date_trunc('second',now())-interval '${seconds} seconds',checked=date_trunc('second',now())-interval '${lag} seconds' where uid=50 and status='active';set role service_role`,
+    );
+    await call(0, "tick");
+  };
+  async function warnings() {
+    await sql("reset role");
+    const result = (
+      await d.query(
+        "select sent,msg from eh.jobs where limit_shift is not null and uid=50",
+      )
+    ).rows;
+    await sql("set role service_role");
+    return result;
+  }
+  await advance(41000);
+  assert.equal((await warnings()).length, 0);
+  await advance(41401);
+  await call(0, "tick");
+  const notices = await warnings();
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].sent, false);
+  assert.match(notices[0].msg, /12 часов/);
+  await advance(43205);
+  assert.equal((await warnings())[0].sent, true);
+  const closed = (await call(50, "state")).shifts;
+  assert(
+    closed.some(
+      (x) =>
+        x.status === "approved" &&
+        Date.parse(x.ended) - Date.parse(x.started) === 43200000 &&
+        x.seconds < 43200 &&
+        x.seconds > 0 &&
+        x.note?.includes("лимит"),
+    ),
+  );
+  assert(!closed.some((x) => x.status === "active"));
+  await submit({
+    ...sample,
+    nonce: await fresh(),
+    present: [],
+    stamp: sample.stamp + 4,
+  });
+  await submit({ ...sample, nonce: await fresh(), stamp: sample.stamp + 5 });
+  await advance(240, 120);
+  assert(
+    (await call(50, "state")).shifts.some(
+      (x) => x.seconds === 120 && x.note?.includes("Связь"),
+    ),
+  );
   console.log("PASS");
 } catch (e) {
   console.error(e.stack, e.where, e.position, e.internalQuery);

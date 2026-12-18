@@ -310,6 +310,13 @@ export function SessionSummary({ d }) {
       {clock && (
         <p style={{ fontVariantNumeric: "tabular-nums" }}>
           В смене · <b>{clock}</b>
+          {clock >= "11:30:00" && (
+            <small className="limitHint">
+              {clock === "12:00:00"
+                ? "Лимит 12 ч достигнут. Ожидаем закрытия смены."
+                : "В 12 ч смена закроется автоматически. Для новой смены выйдите из игры и дождитесь отметки о выходе."}
+            </small>
+          )}
           <small>В расчёт входят только подтверждённые интервалы.</small>
         </p>
       )}
@@ -641,7 +648,7 @@ export function ShiftList({ d }) {
           ) : (
             <p>{duration(x.seconds)} · Не входит в расчёт</p>
           )}
-          {x.note}
+          {x.note && <small className="sessionNote">{x.note}</small>}
         </article>
       ))}
       <small>

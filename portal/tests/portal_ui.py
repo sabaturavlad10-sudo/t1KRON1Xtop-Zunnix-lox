@@ -302,6 +302,23 @@ with sync_playwright() as pw:
     )
     assert calls[-1][0] == "api/owner_connect"
     check("owner second")
+    saved = d["shifts"]
+    d["monitor"].update(mode="cloud", status="hamburg", health="ok", checked=d["now"])
+    d["shifts"] = [
+        dict(
+            saved[0],
+            status="active",
+            checked=d["now"],
+            ended=None,
+            started="2026-12-16T22:29Z",
+        )
+    ]
+    p.reload()
+    nav.nth(1).click()
+    p.get_by_text("В 12 ч смена закроется", exact=False).wait_for()
+    check("automatic shift warning")
+    d["monitor"].update(status="setup", health="setup")
+    d["shifts"] = saved
     me.update(role="admin")
     p.reload()
     nav.nth(5).click()

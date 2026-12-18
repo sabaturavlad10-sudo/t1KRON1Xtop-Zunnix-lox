@@ -657,3 +657,11 @@ main[aria-busy="true"] form button:disabled:after {
     font-size: clamp(18px, 4.6vw, 23px);
   }
 }
+
+.activity .limitHint,
+.session .sessionNote {
+  display: block;
+  margin-block: 8px;
+  line-height: 1.55;
+  color: #f5d399;
+}
