@@ -1,4 +1,4 @@
-import { ask } from "./Glass";
+import { Portrait, ask } from "./Glass";
 import { useState, useEffect } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Brand, Scenery } from "./Winter";
@@ -306,28 +306,50 @@ export function Stats({ d, money }) {
     </>
   );
 }
-export function Credential({ d }) {
+export function Credential({ d, money }) {
+  const [visible, toggle] = useState(false);
   const c = d.credential;
   return (
     <section>
       <h2>Служебное удостоверение</h2>
       {c ? (
         <>
-          <div className="credential row">
-            <div>
-              <small>
-                CHERNIHIV RP /{" "}
-                {d.factions.find((x) => x.id === d.me.faction)?.name}
-              </small>
-              <h2>{d.me.nick}</h2>
-              {c.position}
-              <small>Выдано {date(c.issued)}</small>
+          <div className="icePass">
+            <div className="personHit">
+              <Portrait x={d.me} />
+              <div>
+                <b>✓ Roblox · Подключено</b>
+                <small>ID {d.me.roblox}</small>
+              </div>
             </div>
-            <QRCodeSVG
-              marginSize={4}
-              size={116}
-              value={location.origin + "/?card=" + c.token}
-            />
+            <div className="credential row">
+              <div>
+                <small>
+                  CHERNIHIV RP /{" "}
+                  {d.factions.find((x) => x.id === d.me.faction)?.name}
+                </small>
+                <h2>{d.me.nick}</h2>
+                {c.position}
+                <small>Выдано {date(c.issued)}</small>
+              </div>
+              <QRCodeSVG
+                marginSize={4}
+                size={116}
+                value={location.origin + "/?card=" + c.token}
+              />
+            </div>
+            <small>
+              Трекер · {d.monitor?.health === "ok" ? "на связи" : "нет сигнала"}
+            </small>
+            <button
+              className="soft"
+              aria-pressed={visible}
+              onClick={() => toggle(!visible)}
+            >
+              {visible
+                ? money(d.me.available) + " · Скрыть"
+                : "Показать доступный баланс"}
+            </button>
           </div>
           <small>По QR-коду видны ник, фракция, должность и дата выдачи.</small>
         </>

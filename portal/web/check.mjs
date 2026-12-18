@@ -328,7 +328,89 @@ try {
   assert.equal((await call(42, "state")).me.faction, 1);
   assert.equal((await call(42, "state")).credential.position, "Курсант");
   await call(1, "festive", { decision: "approved" });
-  await call(1, "cash", { amount: 100, note: "test" });
+  {
+    await call(1, "cash", { amount: 100, note: "test" });
+    await sql("reset role");
+    await sql(fs.readFileSync("../sql/010_tracker_links.sql", "utf8"));
+    await sql("set role authenticated");
+    await assert.rejects(sql("select * from eh.tracker_links"), /permission/);
+    await assert.rejects(call(1, "state"), /permission/);
+    await sql("reset role;set role service_role");
+    const claim = async (uid, rid) => {
+      await call(uid, "state");
+      await call(uid, "challenge", { target: rid, note: "abc" });
+      return (
+        await call(uid, "verify", {
+          target: rid,
+          note: "abc",
+          name: "Snow" + uid,
+        })
+      ).id;
+    };
+    const id = await claim(50, 5050);
+    assert.equal((await call(50, "state")).link.stage, "waiting");
+    await assert.rejects(call(50, "search_people", { note: "Snow" }));
+    await assert.rejects(call(50, "link_poll"));
+    assert.equal((await call(0, "link_poll")).pending[0].rid, 5050);
+    const sample = (relation) =>
+      call(0, "link_sample", {
+        health: "ok",
+        rows: [{ id, rid: 5050, relation }],
+      });
+    const approve = {
+      id,
+      target: 5050,
+      decision: "approved",
+      relation: "friends",
+    };
+    for (const relation of ["other", "friends"]) {
+      await sample(relation);
+      await assert.rejects(call(1, "link_decide", approve));
+    }
+    await sample("incoming");
+    assert.equal((await call(1, "state")).links[0].stage, "review");
+    await assert.rejects(call(41, "link_check", { id }));
+    assert.equal((await call(1, "link_check", { id })).rid, 5050);
+    await assert.rejects(call(1, "link_decide", { ...approve, target: 123 }));
+    await sample("friends");
+    await call(1, "link_decide", approve);
+    await assert.rejects(call(1, "link_decide", approve));
+    assert.equal((await call(50, "state")).me.nick, "Snow50");
+    await assert.rejects(claim(51, 5050));
+    const rejectId = await claim(51, 5151);
+    await call(1, "link_decide", {
+      id: rejectId,
+      decision: "rejected",
+      note: "test",
+    });
+    assert.equal((await call(51, "state")).link.reply, "test");
+    await call(51, "link_cancel", { id: await claim(51, 5151) });
+    const count = async () =>
+      (await call(50, "state")).factions.find((x) => x.id === 4).total;
+    const before = await count();
+    await call(50, "apply", { ...app, id: 4 });
+    await call(41, "decide", {
+      id: (await call(50, "state")).applications[0].id,
+      decision: "approved",
+    });
+    assert.equal(await count(), before + 1);
+    const who = async () =>
+      (await call(42, "search_people", { note: "snow50" })).people[0];
+    assert.equal((await who()).status, "staff");
+    assert.equal((await who()).position, "Курсант");
+    await call(1, "dismiss", { target: 50, note: "test" });
+    assert.equal(await count(), before);
+    assert.equal((await who()).status, "free");
+    await sql(
+      "reset role;insert into eh.users(id,roblox,role) values(56,5656,'admin');set role service_role",
+    );
+    await call(50, "apply", { ...app, id: 4 });
+    const pendingAdmin = (await call(56, "state")).pending.find(
+      (x) => x.nick === "Snow50",
+    );
+    await call(56, "decide", { id: pendingAdmin.id, decision: "approved" });
+    assert.equal(await count(), before + 1);
+  }
   console.log("PASS");
 } catch (e) {
   console.error(e.stack, e.where, e.position, e.internalQuery);

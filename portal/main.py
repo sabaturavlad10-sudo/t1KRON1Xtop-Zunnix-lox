@@ -501,6 +501,22 @@ async def api(op: str, req: Request, body: Input):
     prefix = "https://evidence.invalid/"
     if op == "decide" and body.decision == "rejected" and not body.note:
         raise HTTPException(422, "Укажите причину отказа")
+    if op in ("link_cancel", "link_decide", "search_people"):
+        await limit(f"portal:{uid}:{op}", 50 if op == "search_people" else 10, 60)
+        if op == "search_people":
+            return await rpc(uid, op, {"note": body.note})
+        payload = {"id": body.id, "note": body.note, "decision": body.decision}
+        if op == "link_decide" and body.decision == "approved":
+            from friend_links import relations
+            rid = (await rpc(uid, "link_check", {"id": body.id}))["rid"]
+            try:
+                status = (await relations([rid]))[rid]
+            except Exception:
+                raise HTTPException(503, "Roblox недоступен. Привязка не выполнена.") from None
+            if status != "friends":
+                raise HTTPException(409, "Сначала примите запрос в Roblox под аккаунтом трекера")
+            payload.update(target=rid, relation=status)
+        return await rpc(uid, op, payload)
     if op == "evidence":
         state = await rpc(uid, "state")
         if not any(

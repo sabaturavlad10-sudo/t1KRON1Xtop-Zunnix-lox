@@ -11,6 +11,11 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
         def fake(r):
             if r.url.host == "users.roblox.com":
                 return httpx.Response(200, json={"id": TRACKER_ID})
+            if r.url.host == "friends.roblox.com":
+                return httpx.Response(200, json={"data": [
+                    {"id": 2, "status": 1}, {"id": 3, "status": "Friends"},
+                    {"id": 4, "status": "RequestReceived"}]})
+            self.assertNotIn(b"4", r.content)
             self.assertEqual(
                 str(r.url), "https://presence.roblox.com/v1/presence/users"
             )
@@ -29,7 +34,7 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
                 },
             )
 
-        rpc = AsyncMock(return_value={"ids": [2, 3], "nonce": "sample"})
+        rpc = AsyncMock(return_value={"ids": [2, 3, 4], "nonce": "sample"})
         async with httpx.AsyncClient(transport=httpx.MockTransport(fake)) as c:
             await sync(c, TRACKER_ID, rpc)
         args = rpc.await_args.args
@@ -73,6 +78,8 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
 
     async def test_empty_presence_is_not_offline(self):
         def fake(r):
+            if r.url.host == "friends.roblox.com":
+                return httpx.Response(200, json={"data": [{"id": 2, "status": 1}]})
             payload = ({"id": TRACKER_ID} if r.url.host == "users.roblox.com"
                        else {"userPresences": []})
             return httpx.Response(200, json=payload)
@@ -93,3 +100,16 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(error.exception.status, "wrong")
             p.write_text(str(TRACKER_ID) + "\n" + "x" * 60)
             self.assertEqual(settings(p)[0], TRACKER_ID)
+
+    async def test_only_incoming(self):
+        from friend_links import read_relations
+        for raw, expected in [(3, "incoming"), ("RequestReceived", "incoming"),
+                              (2, "other"), (1, "friends"), (True, None), (90, None)]:
+            async with httpx.AsyncClient(transport=httpx.MockTransport(
+                lambda req: httpx.Response(200, json={"data": [{"id": 9, "status": raw}]})
+            )) as client:
+                if expected:
+                    self.assertEqual((await read_relations(client, [9]))[9], expected)
+                else:
+                    with self.assertRaises(Unavailable):
+                        await read_relations(client, [9])

@@ -1,0 +1,135 @@
+.ridge {
+  position: fixed;
+  inset: auto 0 -58px;
+  height: 76vh;
+  z-index: -2;
+  pointer-events: none;
+  background: url(/art/ridge.webp) center bottom/cover no-repeat;
+  opacity: 0.76;
+  mask-image: linear-gradient(transparent, #000 38%);
+}
+nav button .iceIcon {
+  width: 32px;
+  height: 32px;
+  filter: saturate(0.6);
+  opacity: 0.84;
+  transition: transform 0.24s;
+}
+nav button.on .iceIcon,
+nav button:hover .iceIcon {
+  filter: drop-shadow(0 3px 8px #65d8ff75);
+  opacity: 1;
+  transform: translateY(-2px) scale(1.13);
+}
+.lucide {
+  filter: drop-shadow(0 1px 0 #3463a8) drop-shadow(0 2px 4px #7edcff55);
+}
+.iceScene {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  border-radius: 17px;
+  aspect-ratio: 2.625;
+  background: radial-gradient(at 70% 20%, var(--tint), #07182e 85%);
+  box-shadow: 0 10px 24px #020f272f;
+}
+.iceScene img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.55s;
+}
+.iceScene:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 1px 1px #effaff55,
+    inset 0 0 0 1px #90beff30;
+}
+.iceScene span {
+  position: absolute;
+  left: 12px;
+  top: 11px;
+  border-radius: 9px;
+  padding: 5px 9px;
+  background: #031225a8;
+  color: #daefff;
+  font: bold 10px monospace;
+  letter-spacing: 1px;
+}
+@media (hover: hover) {
+  .dept:hover .iceScene img {
+    transform: scale(1.055);
+  }
+}
+.binding,
+.icePass {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.icePass {
+  border-radius: 21px;
+  padding: 16px;
+  background:
+    radial-gradient(ellipse at 98% 0%, #6ee9ff36, transparent 58%),
+    linear-gradient(132deg, #173e65, #0b223e);
+  box-shadow:
+    inset 0 1px 1px #c7ffff70,
+    0 16px 34px #00123344;
+  margin-block: 16px;
+}
+.icePass .credential {
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  gap: 12px;
+}
+.personHit {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.personHit .face {
+  width: 50px;
+  height: 50px;
+  border-radius: 16px;
+  font-size: 17px;
+  flex-shrink: 0;
+}
+.deptNav button {
+  padding-inline: 3px;
+}
+@media (max-width: 810px) {
+  nav button .iceIcon {
+    width: 26px;
+    height: 26px;
+  }
+  nav button {
+    padding: 4px 0;
+    gap: 1px;
+  }
+  .flurry i:nth-child(n + 13) {
+    display: none;
+  }
+}
+@media (max-width: 425px) {
+  .deptNav button {
+    font-size: clamp(11px, 3vw, 13px);
+    padding-inline: 1px;
+  }
+  .icePass .credential {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .iceScene img,
+  nav button .iceIcon {
+    transition: none;
+  }
+}

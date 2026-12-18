@@ -107,7 +107,12 @@ async def sync(client, account, rpc):
         raise Unavailable("wrong", 900)
     roster = await rpc(0, "cloud_roster")
     async with asyncio.timeout(35):
-        signals = await read_presence(client, roster["ids"])
+        from friend_links import read_relations
+        friends = await read_relations(client, roster["ids"])
+        signals = await read_presence(client, [i for i in friends if friends[i] == "friends"])
+        for rid, relation in friends.items():
+            if relation != "friends":
+                signals[str(rid)] = {"state": "unknown"}
     await rpc(
         0,
         "cloud_sample",

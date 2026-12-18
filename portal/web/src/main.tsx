@@ -1,3 +1,4 @@
+import { Ridge, Binding, LinkQueue } from "./Tracker";
 import {
   Review,
   Tracking,
@@ -117,7 +118,9 @@ function App() {
   const [winter, W] = useState(localStorage.getItem("theme") !== "plain"),
     [snowing, Snow] = useState(localStorage.getItem("snow") !== "off"),
     [sheet, show] = useState(""),
-    [privateMode, hide] = useState(false),
+    [privateMode, hide] = useState(
+      localStorage.getItem("balanceVisible") !== "yes",
+    ),
     [waiting, wait] = useState(true),
     [panel, P] = useState("");
   const [d, set] = useState<any>({}),
@@ -153,7 +156,7 @@ function App() {
       .finally(() => wait(false));
   }, []);
   useEffect(() => {
-    if (!d.me) return;
+    if (!d.me && !d.verify) return;
     const a = setInterval(
       () => {
         if (!document.hidden && !busy) load().catch((e) => M(e.message));
@@ -170,7 +173,7 @@ function App() {
       clearInterval(a);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [!!d.me, busy, tab, panel]);
+  }, [!!d.me, !!d.verify, busy, tab, panel]);
   async function send(op, p: any = {}, form = null) {
     if (busy) return;
     B(true);
@@ -191,6 +194,7 @@ function App() {
       if (op === "report" && !p.proof)
         throw Error("Добавьте скриншот или ссылку");
       const x = await post(op, p);
+      if (op === "verify") C("");
       if (op === "challenge") C(x.code);
       else {
         await load();
@@ -285,9 +289,14 @@ function App() {
   const panels = [
     ...(budget ? ["Обзор", "Финансы"] : []),
     ...(me.role !== "accountant" ? ["Проверки"] : []),
-    ...(["owner", "leader"].includes(me.role) ? ["Заявки", "Состав"] : []),
+    ...(["owner", "leader"].includes(me.role)
+      ? ["Заявки", "Состав"]
+      : me.role === "admin"
+        ? ["Заявки"]
+        : []),
     ...(admin ? ["Сотрудники", "Фракции", "Аудит"] : []),
-    ...(me.role === "owner" ? ["Автоучёт", "Рассылки"] : []),
+    ...(admin ? ["Автоучёт"] : []),
+    ...(me.role === "owner" ? ["Рассылки"] : []),
   ];
   const view = panels.includes(panel) ? panel : panels[0];
   const queue = (name, rows = [], op) => (
@@ -381,6 +390,7 @@ function App() {
   return (
     <>
       <Confirmation />
+      {winter && <Ridge />}
       {winter && snowing && (
         <div className="flurry" aria-hidden="true">
           {snow}
@@ -447,7 +457,7 @@ function App() {
               )
             ) : (
               <>
-                <Credential d={d} />
+                <Credential d={d} money={money} />
                 <small>Telegram ID · {d.me.id}</small>
               </>
             )}
@@ -484,7 +494,7 @@ function App() {
                 {form("login", "Продолжить", input("pin", "Код из Telegram"))}
               </>
             ) : d.verify ? (
-              <>
+              <Binding {...{ d, send, busy }}>
                 <p>
                   Подтвердите аккаунт через название сохранённого образа Roblox.
                   Код действует 15 минут.
@@ -540,7 +550,7 @@ function App() {
                 <button disabled={busy} onClick={() => send("verify")}>
                   Проверить
                 </button>
-              </>
+              </Binding>
             ) : (
               <button onClick={() => location.reload()}>Обновить</button>
             )}
@@ -567,7 +577,12 @@ function App() {
                     M("");
                   }}
                 >
-                  {createElement(navIcons[i], { size: 21 })}
+                  <img
+                    aria-hidden
+                    alt=""
+                    className="iceIcon"
+                    src={"/art/n" + i + ".webp"}
+                  />
                   {i === 5 ? <span className="manage">Управление</span> : x}
                 </button>
               ))}
@@ -613,9 +628,17 @@ function App() {
                       </h2>
                       <button
                         className="round soft"
-                        aria-label="Скрыть сумму"
+                        aria-label={
+                          privateMode ? "Показать сумму" : "Скрыть сумму"
+                        }
                         aria-pressed={privateMode}
-                        onClick={() => hide(!privateMode)}
+                        onClick={() => {
+                          localStorage.setItem(
+                            "balanceVisible",
+                            privateMode ? "yes" : "no",
+                          );
+                          hide(!privateMode);
+                        }}
                       >
                         {privateMode ? <EyeOff size={17} /> : <Eye size={17} />}
                       </button>
@@ -639,7 +662,7 @@ function App() {
                     />
                     <p>
                       {privateMode
-                        ? "Порог вывода 15 000 €"
+                        ? "Откройте баланс для вывода от 15 000 €"
                         : me.available < 1500000
                           ? "Накопите ещё " + money(1500000 - me.available)
                           : "Минимум 15 000 € достигнут"}
@@ -728,6 +751,7 @@ function App() {
               {tab === 2 && (
                 <>
                   <Factions
+                    post={post}
                     {...{ d, send, busy }}
                     manage={(id) => {
                       T(5);
@@ -784,6 +808,9 @@ function App() {
               {tab === 5 && me.role !== "player" && (
                 <>
                   <Management panels={panels} view={view} choose={P} d={d} />
+                  {view === "Автоучёт" && admin && (
+                    <LinkQueue {...{ d, send, busy }} />
+                  )}
                   {view === "Автоучёт" && me.role === "owner" && (
                     <Observer d={d} />
                   )}

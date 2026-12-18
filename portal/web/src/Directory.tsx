@@ -1,3 +1,4 @@
+import { People } from "./Tracker";
 import { ask } from "./Glass";
 import { useEffect, useState } from "react";
 import {
@@ -112,7 +113,7 @@ export function Appoint({ f, d, send, busy }) {
     </>
   );
 }
-export function Factions({ d, send, busy, children, manage }) {
+export function Factions({ post, d, send, busy, children, manage }) {
   const [page, setPage] = useState(0),
     [scope, setScope] = useState("all"),
     [search, filter] = useState(""),
@@ -262,24 +263,27 @@ export function Factions({ d, send, busy, children, manage }) {
         </div>
       </section>
       <div className="deptNav">
-        {["Фракции", "Заявки", "Отчёты"].map((x, i) => (
+        {["Фракции", "Заявки", "Отчёты", "Поиск"].map((x, i) => (
           <button key={x} aria-pressed={page === i} onClick={() => change(i)}>
             {x}
             {i === 1 && pending ? " •" : ""}
           </button>
         ))}
       </div>
-      {page === 1 ? (
+      {page === 3 ? (
+        <People post={post} />
+      ) : page === 1 ? (
         <Forms {...{ d, send, busy }} />
       ) : page === 2 ? (
         children
       ) : (
         <>
-          {!!d.pending?.length && ["owner", "leader"].includes(me.role) && (
-            <button className="soft" onClick={() => manage(0)}>
-              На рассмотрении · {d.pending.length} →
-            </button>
-          )}
+          {!!d.pending?.length &&
+            ["owner", "admin", "leader"].includes(me.role) && (
+              <button className="soft" onClick={() => manage(0)}>
+                На рассмотрении · {d.pending.length} →
+              </button>
+            )}
           {pending && (
             <button className="soft" onClick={() => change(1)}>
               На проверке · {list.find((f) => f.id === pending.faction)?.name} →
@@ -331,6 +335,17 @@ export function Factions({ d, send, busy, children, manage }) {
                   className={"dept" + (own ? " current" : "")}
                   style={{ "--tint": tint[f.id] || tint[0] } as any}
                 >
+                  <div className="iceScene">
+                    {f.id <= 7 && (
+                      <img
+                        alt=""
+                        loading="lazy"
+                        src={"/art/w" + f.id + ".webp"}
+                        onError={(e) => (e.currentTarget.hidden = true)}
+                      />
+                    )}
+                    <span>CH / 0{f.id}</span>
+                  </div>
                   <div className="deptName">
                     <Crest id={f.id} />
                     <div>

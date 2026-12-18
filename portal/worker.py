@@ -52,11 +52,13 @@ async def jobs():
 
 async def run():
     from cloud_observer import observe
+    from friend_links import watch_links
 
     await configure_bot()
     async with asyncio.TaskGroup() as tasks:
         tasks.create_task(jobs())
         tasks.create_task(observe(rpc))
+        tasks.create_task(watch_links(rpc))
 
 
 if __name__ == "__main__":
