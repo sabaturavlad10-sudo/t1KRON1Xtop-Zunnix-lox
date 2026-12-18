@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import AsyncMock
 import httpx
-from cloud_observer import sync, Unavailable, classify, settings
+from cloud_observer import sync, Unavailable, classify, settings, TRACKER_ID
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -10,7 +10,7 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
     async def test_sample(self):
         def fake(r):
             if r.url.host == "users.roblox.com":
-                return httpx.Response(200, json={"id": 111})
+                return httpx.Response(200, json={"id": TRACKER_ID})
             self.assertEqual(
                 str(r.url), "https://presence.roblox.com/v1/presence/users"
             )
@@ -31,7 +31,7 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
 
         rpc = AsyncMock(return_value={"ids": [2, 3], "nonce": "sample"})
         async with httpx.AsyncClient(transport=httpx.MockTransport(fake)) as c:
-            await sync(c, 111, rpc)
+            await sync(c, TRACKER_ID, rpc)
         args = rpc.await_args.args
         self.assertEqual(args[1], "cloud_sample")
         self.assertEqual(args[2]["signals"]["2"]["state"], "hamburg")
@@ -58,7 +58,7 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
                 )
             ) as c:
                 with self.assertRaises(Unavailable) as e:
-                    await sync(c, 111, rpc)
+                    await sync(c, TRACKER_ID, rpc)
                 self.assertEqual(e.exception.status, reason)
                 rpc.assert_not_called()
 
@@ -70,3 +70,26 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
             p.write_text("invalid")
             with self.assertRaises(Unavailable):
                 settings(p)
+
+    async def test_empty_presence_is_not_offline(self):
+        def fake(r):
+            payload = ({"id": TRACKER_ID} if r.url.host == "users.roblox.com"
+                       else {"userPresences": []})
+            return httpx.Response(200, json=payload)
+
+        rpc = AsyncMock(return_value={"ids": [2], "nonce": "sample"})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(fake)) as c:
+            with self.assertRaises(Unavailable) as error:
+                await sync(c, TRACKER_ID, rpc)
+        self.assertEqual(error.exception.status, "error")
+        rpc.assert_awaited_once_with(0, "cloud_roster")
+
+    def test_only_dedicated_observer(self):
+        with TemporaryDirectory() as path:
+            p = Path(path) / "observer.session"
+            p.write_text("123\n" + "x" * 60)
+            with self.assertRaises(Unavailable) as error:
+                settings(p)
+            self.assertEqual(error.exception.status, "wrong")
+            p.write_text(str(TRACKER_ID) + "\n" + "x" * 60)
+            self.assertEqual(settings(p)[0], TRACKER_ID)

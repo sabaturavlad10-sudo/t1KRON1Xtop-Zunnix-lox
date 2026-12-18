@@ -191,11 +191,38 @@ const signals = {
   away: "Emergency Hamburg не обнаружена",
 };
 function statusOf(d) {
+  if (
+    d.monitor?.status === "hamburg" &&
+    Date.now() + d.offset - Date.parse(d.monitor.checked) > 85000
+  )
+    return "disconnected";
   return !d.me.faction ? "unassigned" : d.monitor?.status || "waiting";
+}
+function liveClock(d, shift) {
+  if (
+    !shift?.automatic ||
+    shift.status !== "active" ||
+    statusOf(d) !== "hamburg"
+  )
+    return null;
+  const now = Date.now() + d.offset,
+    checked = Date.parse(shift.checked),
+    started = Date.parse(shift.started);
+  if (!Number.isFinite(now + checked + started) || now - checked > 85000)
+    return null;
+  const seconds = Math.max(
+    0,
+    Math.min(43200, Math.floor((now - started) / 1000)),
+  );
+  return new Date(seconds * 1000).toISOString().slice(11, 19);
 }
 export function SessionSummary({ d }) {
   const mode = statusOf(d),
     on = mode === "hamburg",
+    clock = liveClock(
+      d,
+      d.shifts?.find((x) => x.status === "active"),
+    ),
     seconds = d.ranking?.mine?.seconds || 0;
   const history = d.shifts?.some(
     (s) => s.status === "approved" || s.status === "active",
@@ -218,6 +245,12 @@ export function SessionSummary({ d }) {
         <span className="dot" />
         {signals[mode] || signals.unknown}
       </div>
+      {clock && (
+        <p style={{ fontVariantNumeric: "tabular-nums" }}>
+          В смене · <b>{clock}</b>
+          <small>В расчёт входят только подтверждённые интервалы.</small>
+        </p>
+      )}
       {d.monitor?.checked && (
         <small>Последняя проверка · {stamp(d.monitor.checked)}</small>
       )}
@@ -284,7 +317,42 @@ export function Observer({ d }) {
             ? "Roblox подключён"
             : signals[health] || signals.waiting}
         </div>
-        {account && <p>Roblox ID наблюдателя · {account}</p>}
+        <p>
+          <a
+            href="https://www.roblox.com/users/12214958913/profile"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ChernihivRP_Tracker ↗
+          </a>
+        </p>
+        <small>
+          {account
+            ? "Подтверждённый ID · " + account
+            : "Ожидаемый ID · 12214958913"}
+        </small>
+        {health === "setup" && (
+          <p>
+            Авторизация не настроена. Проверьте наличие и формат файла
+            observer.session в Render. Дружба в Roblox даёт видимость игры, но
+            не авторизует сервер.
+          </p>
+        )}
+        {health === "wrong" && (
+          <p>
+            Подключение остановлено. Разрешён только выделенный аккаунт
+            наблюдателя.
+          </p>
+        )}
+        {health === "auth" && (
+          <p>
+            Roblox отклонил сессию. Проверьте её состояние в настройках
+            безопасности аккаунта. Не отключайте защиту сессий.
+          </p>
+        )}
+        {health === "limited" && (
+          <p>Опрос возобновится автоматически после паузы.</p>
+        )}
         {last && <small>Связь с сервисом · {stamp(last)}</small>}
         <p>
           Проверка примерно каждые 30 секунд, пока сервис работает. Игрокам и
@@ -332,7 +400,8 @@ export function ShiftList({ d }) {
             <span>{x.status === "approved" ? "Учтено" : status[x.status]}</span>
           </div>
           <small>
-            {stamp(x.started)} — {x.ended ? stamp(x.ended) : "сейчас"}
+            {stamp(x.started)} —{" "}
+            {x.ended ? stamp(x.ended) : liveClock(d, x) || "ожидаем проверку"}
             {!x.automatic && " · до обновления"}
           </small>
           {x.status === "approved" || x.status === "active" ? (

@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 import httpx
 
+TRACKER_ID = 12214958913  # Public user ID of ChernihivRP_Tracker
 SECRET = Path("/etc/secrets/observer.session")
 ACCOUNT_URL = "https://users.roblox.com/v1/users/authenticated"
 PRESENCE_URL = "https://presence.roblox.com/v1/presence/users"
@@ -54,7 +55,9 @@ def settings(path):
         or secret.startswith(".ROBLOSECURITY=")
     ):
         raise Unavailable("setup")
-    return int(account), secret
+    if int(account) != TRACKER_ID:
+        raise Unavailable("wrong", 900)
+    return TRACKER_ID, secret
 
 
 def decode(response):
@@ -62,7 +65,8 @@ def decode(response):
         raise Unavailable("auth", 900)
     if response.status_code == 429:
         delay = response.headers.get("retry-after", "")
-        raise Unavailable("limited", max(60, int(delay)) if delay.isdigit() else 120)
+        seconds = int(delay) if re.fullmatch(r"[0-9]{1,7}", delay) else 120
+        raise Unavailable("limited", max(60, seconds))
     if response.status_code != 200:
         raise Unavailable("error")
     obj = response.json()
@@ -89,10 +93,15 @@ async def read_presence(client, ids):
         for row in rows:
             if isinstance(row, dict) and row.get("userId") in block:
                 signals[str(row["userId"])] = classify(row)
+    if ids and not signals:
+        # Empty responses cannot establish either attendance or absence.
+        raise Unavailable("error")
     return signals
 
 
 async def sync(client, account, rpc):
+    if account != TRACKER_ID:
+        raise Unavailable("wrong", 900)
     verified = decode(await client.get(ACCOUNT_URL))
     if verified.get("id") != account:
         raise Unavailable("wrong", 900)
@@ -118,9 +127,14 @@ async def observe(rpc):
     ) as client:
         account = None
         last = None
+        retry_at = 0.0
+        loop = asyncio.get_running_loop()
         while True:
             delay = 30
             try:
+                if loop.time() < retry_at:
+                    # Maintain the database heartbeat during Roblox backoff.
+                    raise Unavailable(last, retry_at - loop.time())
                 if account is None:
                     account, secret = settings(SECRET)
                     client.cookies.set(
@@ -131,6 +145,8 @@ async def observe(rpc):
                 status = "ok"
             except Unavailable as e:
                 status, delay = e.status, e.delay
+                retry_at = loop.time() + delay
+                delay = min(delay, 60)
             except Exception:
                 status, delay = "error", 60
             if last != status:
