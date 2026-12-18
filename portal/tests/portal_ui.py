@@ -135,6 +135,12 @@ with sync_playwright() as pw:
             )
         if name == "api/tracker_check":
             return route.fulfill(json={"friendship": "friends", "presence": "setup"})
+        if name == "api/security":
+            return route.fulfill(
+                json=dict(
+                    revision=1, paused=False, snapshots=2, waiting=1, stuck=1, oldJobs=0
+                )
+            )
         if name == "api/state":
             return route.fulfill(json=d)
         if name == "api/search_people":
@@ -253,12 +259,24 @@ with sync_playwright() as pw:
                     "Рассылки",
                     "Аудит",
                     "Автоучёт",
+                    "Безопасность",
                     "Проверки",
                     "Финансы",
                     "Заявки",
                     "Обзор",
                 ]:
                     panel(label)
+                    if label == "Безопасность":
+                        p.get_by_text("Центр безопасности").wait_for()
+                        assert p.get_by_text(
+                            "Приостановить операции", exact=True
+                        ).is_disabled()
+                        p.get_by_placeholder("Не менее 5 символов").fill(
+                            "Тестовая пауза"
+                        )
+                        click("Приостановить операции")
+                        click("Отмена")
+                        check("security")
                     if label == "Автоучёт":
                         click("Как проверить доступ к данным сервера")
                         check("source instructions")

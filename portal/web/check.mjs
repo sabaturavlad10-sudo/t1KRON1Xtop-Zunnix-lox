@@ -715,6 +715,59 @@ try {
   await call(0, "tick");
   await call(0, "tick");
   assert.equal((await call(301, "state")).me.balance, 2120100);
+  await sql("reset role");
+  await sql(fs.readFileSync("../sql/016_security.sql", "utf8"));
+  await sql(fs.readFileSync("../sql/017_guard_policies.sql", "utf8"));
+  await sql("set role authenticated");
+  await assert.rejects(sql("update eh.guard set paused=true"), /permission/);
+  await sql("reset role;set role service_role");
+  await assert.rejects(call(302, "security"), /владелец/);
+  const guard = await call(1, "security");
+  assert(guard.intact && !guard.paused && guard.rlsIssues === 0);
+  const reason = { id: guard.revision, note: "routine test" };
+  await assert.rejects(call(301, "pause", reason), /владелец/);
+  await call(1, "pause", reason);
+  await assert.rejects(call(301, "withdraw", withdraw), /приостановлены/);
+  await assert.rejects(
+    call(1, "cash", { amount: 100, note: "test" }),
+    /приостановлены/,
+  );
+  await call(0, "tick");
+  assert((await call(301, "state")).paused);
+  await assert.rejects(call(1, "resume", reason), /изменилось/);
+  await call(1, "resume", { ...reason, id: guard.revision + 1 });
+  const proof = {
+    ...report,
+    key: crypto.randomUUID(),
+    proof: "https://example.org/new",
+  };
+  await call(301, "report", proof);
+  await call(301, "report", proof);
+  await assert.rejects(
+    call(301, "report", { ...report, proof: proof.proof + "#x" }),
+    /уже/,
+  );
+  await sql(
+    "reset role;insert into eh.leader_spend values(302,(now() at time zone 'UTC')::date,1499999);set role service_role",
+  );
+  const pending = (await call(301, "state")).reports[0].id;
+  await assert.rejects(
+    call(302, "review", { ...review, id: pending }),
+    /Лимит/,
+  );
+  await call(302, "review", { ...review, id: pending, amount: 1 });
+  assert.equal((await call(301, "state")).me.balance, 2120101);
+  await call(301, "withdraw", withdraw);
+  const mismatch = (await call(301, "state")).requests[0];
+  await assert.rejects(
+    call(1, "process", { id: mismatch.id, decision: "approved" }),
+    /сверки/,
+  );
+  await call(1, "process", {
+    id: mismatch.id,
+    decision: "rejected",
+    note: "unreconciled",
+  });
   console.log("PASS");
 } catch (e) {
   console.error(e.stack, e.where, e.position, e.internalQuery);

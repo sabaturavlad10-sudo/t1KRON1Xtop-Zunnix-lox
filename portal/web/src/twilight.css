@@ -623,3 +623,13 @@ body button.subtle {
     flex-wrap: wrap;
   }
 }
+.guardLine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+}
+.guardLine svg {flex: none}
+.guardLine small {display:block; margin-top:4px; color:var(--dim)}

@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -289,6 +290,7 @@ export function Timeline({ d, money, preview = false }) {
   );
 }
 const adminIcons = {
+  Безопасность: ShieldCheck,
   Обзор: LayoutDashboard,
   Финансы: Wallet,
   Проверки: ClipboardList,
@@ -390,6 +392,8 @@ export function Audit({ d, money }) {
     review: "Проверка отчёта",
     staff: "Назначение",
     withdraw: "Запрос выплаты",
+    pause: "Приостановка экономики",
+    resume: "Возобновление экономики",
     dismiss: "Увольнение",
     access: "Права",
     faction: "Фракция",

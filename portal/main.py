@@ -501,7 +501,9 @@ async def upload(req: Request):
     )
     if r.is_error:
         raise HTTPException(502, "Загрузка не удалась")
-    await redis.set(private_key("uploaded", path), 1, ex=86400)
+    await redis.set(
+        private_key("uploaded", path), hashlib.sha256(data).hexdigest(), ex=86400
+    )
     return {"proof": "https://evidence.invalid/" + path}
 
 
@@ -540,6 +542,9 @@ async def rankings(req: Request):
 
 FIELDS = {
     "state": "",
+    "security": "",
+    "pause": "id note",
+    "resume": "id note",
     "tracker_check": "",
     "challenge": "note",
     "verify": "",
@@ -617,6 +622,13 @@ async def api(op: str, req: Request, body: Input):
     uid = await identity(req)
     prefix = "https://evidence.invalid/"
     validate_operation(op, body)
+    if op in ("security", "pause", "resume"):
+        await limit("guard:" + str(uid), 12, 60)
+        if op != "security" and (
+            not body.id or not 5 <= len((body.note or "").strip()) <= 200
+        ):
+            raise HTTPException(422, "Проверьте версию и причину изменения")
+        return await rpc(uid, op, body.model_dump(mode="json", exclude_none=True))
     if op in ("owner_received", "owner_connect"):
         if not body.id or not re.fullmatch(r"[1-9][0-9]{0,15}", body.note or ""):
             raise HTTPException(422, "Укажите числовой ID из ссылки Roblox")
@@ -677,13 +689,15 @@ async def api(op: str, req: Request, body: Input):
         if r.is_error:
             raise HTTPException(404, "Скриншот недоступен")
         return {"url": base + r.json()["signedURL"]}
+    digest = None
     if op == "report" and body.proof.lower().startswith(prefix):
         if not re.fullmatch(
             r"https://evidence[.]invalid/" + str(uid) + r"/[0-9a-f]{36}[.]jpg",
             body.proof,
         ):
             raise HTTPException(403)
-        if not await redis.exists(private_key("uploaded", body.proof[len(prefix) :])):
+        digest = await redis.get(private_key("uploaded", body.proof[len(prefix) :]))
+        if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
             raise HTTPException(
                 409, "Не удалось подтвердить загрузку. Прикрепите файл повторно."
             )
@@ -791,7 +805,10 @@ async def api(op: str, req: Request, body: Input):
                 "avatar": avatar,
             },
         )
-    return await rpc(uid, op, body.model_dump(mode="json", exclude_none=True))
+    payload = body.model_dump(mode="json", exclude_none=True)
+    if digest:
+        payload["evidence_digest"] = digest
+    return await rpc(uid, op, payload)
 
 
 def mount_frontend():

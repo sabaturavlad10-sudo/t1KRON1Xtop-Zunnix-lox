@@ -1,3 +1,4 @@
+import { Security } from "./Security";
 import { Access } from "./Access";
 import { Ridge, Binding, LinkQueue } from "./Tracker";
 import {
@@ -356,7 +357,7 @@ function App() {
         : []),
     ...(admin ? ["Сотрудники", "Фракции", "Аудит"] : []),
     ...(admin ? ["Автоучёт"] : []),
-    ...(me.role === "owner" ? ["Рассылки"] : []),
+    ...(me.role === "owner" ? ["Безопасность", "Рассылки"] : []),
   ];
   const view = panels.includes(panel) ? panel : panels[0];
   const queue = (name, rows = [], op) => (
@@ -711,6 +712,12 @@ function App() {
               ))}
             </nav>
             <div className={"grid page" + tab} key={tab}>
+              {d.paused && (
+                <section role="status" className="full">
+                  Выплаты и начисления приостановлены. Баланс и резервы
+                  сохранены.
+                </section>
+              )}
               {tab === 0 && (
                 <>
                   <section
@@ -818,7 +825,8 @@ function App() {
                               ? "Накопите ещё " + money(1500000 - me.available)
                               : "Минимум 15 000 € достигнут"}
                         </p>
-                        {privateMode ||
+                        {d.paused ||
+                        privateMode ||
                         me.available < 1500000 ||
                         me.available < me.balance ? (
                           <button disabled>
@@ -966,6 +974,9 @@ function App() {
               {tab === 5 && me.role !== "player" && (
                 <>
                   <Management panels={panels} view={view} choose={P} d={d} />
+                  {view === "Безопасность" && me.role === "owner" && (
+                    <Security {...{ post, send, busy, paused: d.paused }} />
+                  )}
                   {view === "Автоучёт" && admin && (
                     <LinkQueue {...{ d, send, busy }} />
                   )}

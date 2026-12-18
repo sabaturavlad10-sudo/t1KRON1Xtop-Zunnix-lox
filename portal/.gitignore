@@ -20,3 +20,6 @@ dist/
 .envrc
 playwright-report/
 test-results/
+
+*.chrp
+*.recovery/
