@@ -15,6 +15,26 @@ PRESENCE_URL = "https://presence.roblox.com/v1/presence/users"
 logger = logging.getLogger("uvicorn.error")
 
 
+def pinned_instance():
+    # A JobId changes when the private game instance restarts.
+    value = os.getenv("EH_INSTANCE_ID", "").strip().lower()
+    if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", value):
+        return None
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def match_server(signals, expected):
+    if not expected:
+        raise Unavailable("setup")
+    for rid, row in signals.items():
+        if row.get("state") == "hamburg":
+            if not row.get("instance"):
+                signals[rid] = {"state": "hidden"}
+            elif row["instance"] != expected:
+                signals[rid] = {"state": "away"}
+    return signals
+
+
 def classify(row):
     state = row.get("userPresenceType")
     if type(state) is not int:
@@ -35,7 +55,7 @@ def classify(row):
     signal = {"state": "hamburg"}
     instance = row.get("gameId")
     if isinstance(instance, str) and instance:
-        signal["instance"] = hashlib.sha256(instance.encode()).hexdigest()
+        signal["instance"] = hashlib.sha256(instance.lower().encode()).hexdigest()
     return signal
 
 
@@ -134,7 +154,7 @@ async def sync(client, account, rpc):
             "nonce": roster["nonce"],
             "health": "ok",
             "account": account,
-            "signals": signals,
+            "signals": match_server(signals, pinned_instance()),
         },
     )
 
@@ -160,6 +180,8 @@ async def observe(rpc):
 
                     await sync_roster(client, rpc, os.environ)
                 elif source == "presence":
+                    if not pinned_instance():
+                        raise Unavailable("setup")
                     if account is None:
                         account, secret = settings(SECRET)
                         client.cookies.set(

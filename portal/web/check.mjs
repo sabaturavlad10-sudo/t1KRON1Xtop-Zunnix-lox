@@ -817,6 +817,16 @@ try {
   await call(1, "ban", { target: 301, note: "different incident" });
   await call(1, "rule_appeal", { ...ruling, id: earlier });
   assert((await call(301, "state")).restricted);
+  await sql("reset role");
+  await sql(fs.readFileSync("../sql/020_opening_entries.sql", "utf8"));
+  const before = await call(1, "state");
+  await sql(
+    "insert into eh.ledger(uid,amount,reason,ref) values(1,150000000,'Initial balance','opening:1')",
+  );
+  const after = await call(1, "state");
+  assert.equal(after.stats.earned, before.stats.earned);
+  assert.deepEqual(after.slips, before.slips);
+  assert.equal(after.me.balance, before.me.balance);
   console.log("PASS");
 } catch (e) {
   console.error(e.stack, e.where, e.position, e.internalQuery);

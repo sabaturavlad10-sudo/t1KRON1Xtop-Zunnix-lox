@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 import httpx
 from cloud_observer import sync, Unavailable, classify, settings, TRACKER_ID
 from pathlib import Path
@@ -7,6 +7,26 @@ from tempfile import TemporaryDirectory
 
 
 class Cloud(unittest.IsolatedAsyncioTestCase):
+    def test_server_boundary(self):
+        from cloud_observer import match_server
+
+        sample = {
+            "1": {"state": "hamburg", "instance": "elsewhere"},
+            "2": {"state": "hamburg"},
+            "3": {"state": "unknown"},
+        }
+        with self.assertRaises(Unavailable):
+            match_server(sample, None)
+        self.assertEqual(
+            match_server(sample, "trusted"),
+            {
+                "1": {"state": "away"},
+                "2": {"state": "hidden"},
+                "3": {"state": "unknown"},
+            },
+        )
+
+    @patch.dict("os.environ", EH_INSTANCE_ID="a1b2c3d4-1234-1234-1234-123456789abc")
     async def test_sample(self):
         def fake(r):
             if r.url.host == "users.roblox.com":
@@ -34,7 +54,7 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
                             userId=2,
                             userPresenceType=2,
                             placeId=7711635737,
-                            gameId="sample-instance",
+                            gameId="a1b2c3d4-1234-1234-1234-123456789abc",
                         ),
                         dict(userId=3, userPresenceType=2),
                     ]
@@ -49,7 +69,7 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args[2]["signals"]["2"]["state"], "hamburg")
         self.assertEqual(args[2]["signals"]["3"]["state"], "hidden")
         self.assertEqual(args[2]["signals"]["4"]["state"], "not_friends")
-        self.assertNotIn("sample-instance", str(args))
+        self.assertNotIn("a1b2c3d4-1234-1234-1234-123456789abc", str(args))
         self.assertEqual(classify(dict(userPresenceType=0)), {"state": "away"})
         self.assertEqual(
             classify(dict(userPresenceType=2, universeId=1)), {"state": "away"}
@@ -136,6 +156,7 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
                     with self.assertRaises(Unavailable):
                         await read_relations(client, [9])
 
+    @patch.dict("os.environ", EH_INSTANCE_ID="a1b2c3d4-1234-1234-1234-123456789abc")
     async def test_missing_player_does_not_close_other_sessions(self):
         def fake(r):
             if r.url.host == "users.roblox.com":
@@ -160,7 +181,7 @@ class Cloud(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             rpc.await_args.args[2]["signals"],
             {
-                "2": {"state": "hamburg"},
+                "2": {"state": "hidden"},
                 "3": {"state": "unknown"},
                 "4": {"state": "unknown"},
             },

@@ -3,6 +3,7 @@
 import asyncio
 import os
 import logging
+import re
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Response, Request
@@ -103,7 +104,17 @@ async def harden(request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    response.headers["Cache-Control"] = "no-store"
+    static_asset = (
+        request.method in ("GET", "HEAD")
+        and response.status_code in (200, 304)
+        and re.fullmatch(
+            r"/assets/[A-Za-z0-9_-]+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2|webp|svg|png)",
+            request.url.path,
+        )
+    )
+    response.headers["Cache-Control"] = (
+        "public, max-age=31536000, immutable" if static_asset else "no-store"
+    )
     response.headers.setdefault(
         "Content-Security-Policy",
         "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self' https://*.telegram.org; base-uri 'none'",

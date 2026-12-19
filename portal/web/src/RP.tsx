@@ -239,9 +239,9 @@ const signals = {
   unknown: "Нет данных от Roblox",
   unassigned: "Нет назначения во фракцию",
   vacation: "Отпуск · учёт приостановлен",
-  hidden: "Roblox скрывает название игры",
+  hidden: "Roblox скрывает игру или сервер",
   hamburg: "В игре · Emergency Hamburg",
-  away: "Emergency Hamburg не обнаружена",
+  away: "Вне настроенного сервера",
 };
 const rosterSignals = {
   ...signals,
@@ -402,9 +402,9 @@ export function Tracking({ d, go, setup }) {
               "Считаем присутствие по подписанному списку игроков ChernihivRP. Перерывы в связи не оплачиваются."
             ) : (
               <>
-                Считаем присутствие в Emergency Hamburg по видимому статусу
-                Roblox. Он не подтверждает конкретный приватный сервер или
-                активность за клавиатурой.
+                Считаем только присутствие в настроенном экземпляре Emergency
+                Hamburg. Если Roblox скрывает сервер, время не начисляется.
+                Статус не подтверждает активность за клавиатурой.
               </>
             )}
           </small>
@@ -463,6 +463,13 @@ export function Observer({ d, post }) {
       <section>
         <small>CHERNIHIV RP · RENDER</small>
         <h2>Облачный наблюдатель</h2>
+        {d.monitor?.instanceConfigured === false && (
+          <p>
+            Не задан ID сервера ChernihivRP. Для учёта через Presence нужны
+            авторизация и проверенный JobId в EH_INSTANCE_ID. После перезапуска
+            игрового сервера проверьте ID заново.
+          </p>
+        )}
         <div
           role="status"
           className={"monitor " + (health === "ok" ? "online" : "paused")}
@@ -541,7 +548,10 @@ export function Observer({ d, post }) {
                         : "Для учёта нужна отдельная авторизация."}
                   </small>
                 )}
-                <small>Проверено в {probe.at} · без записи смены</small>
+                <small>
+                  Проверено в {probe.at} · проверка видимости игры без
+                  подтверждения конкретного сервера и записи смены
+                </small>
               </>
             )}
           </div>

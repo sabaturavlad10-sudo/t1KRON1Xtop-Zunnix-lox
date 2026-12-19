@@ -172,6 +172,10 @@ async def rpc(uid, op, p=None):
         and env.get("ATTENDANCE_SOURCE") == "roster"
     ):
         data["monitor"]["mode"] = "roster"
+    elif op == "state" and isinstance(data, dict) and data.get("monitor"):
+        from cloud_observer import pinned_instance
+
+        data["monitor"]["instanceConfigured"] = bool(pinned_instance())
     return data
 
 
