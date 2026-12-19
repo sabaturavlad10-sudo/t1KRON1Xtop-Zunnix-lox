@@ -36,7 +36,7 @@ jobs:
           set -eu
           docker run --name portal-check -d -p 127.0.0.1:18080:8080 portal-smoke
           trap 'docker logs portal-check; docker rm -f portal-check' EXIT
-          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:18080/health | grep -q setup
+          curl --retry 10 --retry-all-errors --max-time 4 --retry-delay 2 -fsS http://127.0.0.1:18080/health | grep -q setup
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/ready)" = 503
           docker exec portal-check redis-cli ping | grep -q PONG
           docker exec portal-check test -s /app/web/dist/index.html
