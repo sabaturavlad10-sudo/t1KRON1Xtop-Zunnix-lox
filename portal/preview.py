@@ -46,17 +46,16 @@ if any(not env.get(k, "").strip() for k in required):
         return JSONResponse({"detail": "Портал настраивается"}, 503)
 else:
     env["PORTAL_SINGLE_INSTANCE"] = "1"
-    from main import app, bot, redis, http, mount_frontend, supabase_headers
-    from worker import run
+    from main import app, bot, redis, http, mount_frontend, rpc
+    from worker import run, configure_bot
 
     @asynccontextmanager
     async def lifespan(application):
         await redis.ping()
         account = await bot.get_me()
         env["BOT_USERNAME"] = account.username
-        webhook = await bot.get_webhook_info()
-        if webhook.url and webhook.url != env["APP_URL"] + "/hook":
-            raise RuntimeError("This bot already has another webhook")
+        await rpc(0, "card", {"token": "00000000-0000-0000-0000-000000000000"})
+        await configure_bot()
         task = asyncio.create_task(run())
         application.state.worker = task
         try:
@@ -86,11 +85,7 @@ async def readiness():
         try:
             async with asyncio.timeout(4):
                 await redis.ping()
-                response = await http.get(
-                    env["SUPABASE_URL"].rstrip("/") + "/rest/v1/",
-                    headers=supabase_headers(),
-                )
-                response.raise_for_status()
+                await rpc(0, "card", {"token": "00000000-0000-0000-0000-000000000000"})
                 return {"ready": True}
         except Exception:
             return JSONResponse({"ready": False}, status_code=503)

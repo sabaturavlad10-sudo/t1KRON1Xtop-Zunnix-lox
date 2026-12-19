@@ -23,21 +23,33 @@ async def tick():
             await alert("Не удалось доставить уведомление")
 
 
+def check_webhook(url):
+    if not url or url == env["APP_URL"] + "/hook":
+        return
+    previous = "https://chernihiv-employee-portal.onrender.com/hook"
+    if (
+        env.get("MIGRATE_FROM_RENDER") == "1"
+        and url == previous
+        and env["APP_URL"].startswith("https://")
+    ):
+        return
+    raise RuntimeError("Another webhook is registered")
+
+
 async def configure_bot():
     if not env["APP_URL"].startswith("https://") or not env.get("WEBHOOK_SECRET"):
         raise RuntimeError("Missing webhook configuration")
     hook = await bot.get_webhook_info()
-    if hook.url and hook.url != env["APP_URL"] + "/hook":
-        raise RuntimeError("Another webhook is registered")
-    await bot.set_chat_menu_button(
-        menu_button=MenuButtonWebApp(
-            text="Кабинет", web_app=WebAppInfo(url=env["APP_URL"])
-        )
-    )
+    check_webhook(hook.url)
     await bot.set_webhook(
         env["APP_URL"] + "/hook",
         secret_token=env["WEBHOOK_SECRET"],
         allowed_updates=["message"],
+    )
+    await bot.set_chat_menu_button(
+        menu_button=MenuButtonWebApp(
+            text="Кабинет", web_app=WebAppInfo(url=env["APP_URL"])
+        )
     )
 
 
@@ -54,12 +66,16 @@ async def run():
     from cloud_observer import observe
     from friend_links import watch_links
 
-    await configure_bot()
     async with asyncio.TaskGroup() as tasks:
         tasks.create_task(jobs())
         tasks.create_task(observe(rpc))
         tasks.create_task(watch_links(rpc))
 
 
+async def standalone():
+    await configure_bot()
+    await run()
+
+
 if __name__ == "__main__":
-    asyncio.run(run())
+    asyncio.run(standalone())

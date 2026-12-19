@@ -23,3 +23,21 @@ jobs:
       - run: cd portal && pip install -r requirements.txt && python -m unittest
       - run: cd portal/web && npm ci && npm run build && node check.mjs
       - run: cd portal && pip install pgserver==0.1.4 'psycopg[binary]==3.3.10' && python tests/race.py
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t portal-smoke portal
+      - name: Check isolated setup and bundled UI
+        run: |
+          set -eu
+          docker run --name portal-check -d -p 127.0.0.1:18080:8080 portal-smoke
+          trap 'docker logs portal-check; docker rm -f portal-check' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:18080/health | grep -q setup
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/ready)" = 503
+          docker exec portal-check redis-cli ping | grep -q PONG
+          docker exec portal-check test -s /app/web/dist/index.html
+          docker exec -e BOT_TOKEN=1:test -e REDIS_URL=redis://127.0.0.1:6379 portal-check python -c "import main, worker, cloud_observer, roster_source, friend_links"
